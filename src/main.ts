@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DeviceSection } from './device-section';
+import { QuantumView } from './quantum-view';
 import { LabChart, type Band, type Marker } from './plot';
 import { defaults, formatNumber, models, type ModelId, type Parameter, type Result } from './models';
 
@@ -8,7 +9,7 @@ const superscripts: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²',
 
 @Component({
   selector: 'nano-lab',
-  imports: [LabChart, DeviceSection],
+  imports: [LabChart, DeviceSection, QuantumView],
   templateUrl: './lab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -24,6 +25,10 @@ class NanoLab {
   readonly sectionKind = computed(() => {
     const id = this.model().id;
     return id === 'pn' || id === 'mosfet' || id === 'moscap' || id === 'bjt' ? id : null;
+  });
+  readonly quantumKind = computed(() => {
+    const id = this.model().id;
+    return id === 'well' || id === 'tunneling' ? id : null;
   });
   readonly playing = signal(false);
   readonly view = computed(() => this.model().views.find(view => view.id === this.viewId())!);

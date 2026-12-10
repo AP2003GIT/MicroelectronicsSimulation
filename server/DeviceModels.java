@@ -15,15 +15,20 @@ final class DeviceModels {
 
     private DeviceModels() {}
 
-    record Plot(double[] x, double[] y) {
+    record Plot(double[] x, double[] y, double[] imaginary) {
+        Plot(double[] x, double[] y) {
+            this(x, y, null);
+        }
+
         String json() {
-            var xs = new StringJoiner(",", "[", "]");
-            var ys = new StringJoiner(",", "[", "]");
-            for (int i = 0; i < x.length; i++) {
-                xs.add(Double.toString(x[i]));
-                ys.add(Double.toString(y[i]));
-            }
-            return "{\"x\":" + xs + ",\"y\":" + ys + "}";
+            String complexPart = imaginary == null ? "" : ",\"imaginary\":" + arrayJson(imaginary);
+            return "{\"x\":" + arrayJson(x) + ",\"y\":" + arrayJson(y) + complexPart + "}";
+        }
+
+        private static String arrayJson(double[] values) {
+            var json = new StringJoiner(",", "[", "]");
+            for (double value : values) json.add(Double.toString(value));
+            return json.toString();
         }
     }
 
@@ -158,7 +163,8 @@ final class DeviceModels {
             if (position == 0 || position == width) return 0;
             return Math.sqrt(2 / width) * Math.sin(n * Math.PI * position / width);
         };
-        return new Simulation(Map.of("energy", n * n * ground, "spacing", (2 * n + 1) * ground, "nodes", n - 1),
+        return new Simulation(Map.of("energy", n * n * ground, "spacing", (2 * n + 1) * ground, "nodes", n - 1,
+                                     "regionWidth", width),
             Map.of("density", evaluate(x, position -> Math.pow(psi.applyAsDouble(position), 2), 1),
                    "wave", evaluate(x, psi, 1)),
             "State n = " + (int) n);
@@ -197,25 +203,41 @@ final class DeviceModels {
         double k = Math.sqrt(waveScale * energy);
         double qSquared = waveScale * (energy - height);
         BarrierBasis boundary = barrierBasis(qSquared, width);
-        DoubleUnaryOperator density = position -> {
-            if (position >= width) return transmission;
-            if (position >= 0) {
-                BarrierBasis inside = barrierBasis(qSquared, width - position);
-                return transmission * (square(inside.cosine()) + square(k * inside.sineOverK()));
-            }
-            // Propagate ψ and ψ′ at x=0 into the incident region. The incident amplitude is 1.
-            double cosine = Math.cos(k * position);
-            double sine = Math.sin(k * position);
-            double real = boundary.cosine() * cosine + qSquared * boundary.sineOverK() * sine / k;
-            double imaginary = -k * boundary.sineOverK() * cosine + boundary.cosine() * sine;
-            return transmission * (square(real) + square(imaginary));
-        };
         double[] energies = positions(0, 1.5);
         double[] spatialSamples = positions(-5, 13);
+        double[] real = new double[SAMPLES];
+        double[] imaginary = new double[SAMPLES];
+        double[] density = new double[SAMPLES];
+        // Match ψ and ψ′ at the interfaces with a real, unit-amplitude incident wave.
+        // The outgoing amplitude at x = L is the reciprocal of the incident coefficient.
+        double transmittedReal = transmission * boundary.cosine();
+        double transmittedImaginary = transmission * (k + qSquared / k) * boundary.sineOverK() / 2;
+        for (int i = 0; i < spatialSamples.length; i++) {
+            double x = spatialSamples[i];
+            double relativeReal;
+            double relativeImaginary;
+            if (x >= width) {
+                relativeReal = Math.cos(k * (x - width));
+                relativeImaginary = Math.sin(k * (x - width));
+            } else if (x >= 0) {
+                BarrierBasis inside = barrierBasis(qSquared, width - x);
+                relativeReal = inside.cosine();
+                relativeImaginary = -k * inside.sineOverK();
+            } else {
+                double cosine = Math.cos(k * x);
+                double sine = Math.sin(k * x);
+                relativeReal = boundary.cosine() * cosine + qSquared * boundary.sineOverK() * sine / k;
+                relativeImaginary = -k * boundary.sineOverK() * cosine + boundary.cosine() * sine;
+            }
+            real[i] = transmittedReal * relativeReal - transmittedImaginary * relativeImaginary;
+            imaginary[i] = transmittedImaginary * relativeReal + transmittedReal * relativeImaginary;
+            density[i] = square(real[i]) + square(imaginary[i]);
+        }
         String regime = energy < height ? "Below barrier" : energy > height ? "Above barrier" : "At barrier";
         return new Simulation(Map.of("transmission", 100 * transmission, "reflection", 100 * (1 - transmission),
-                                     "energyGap", energy - height),
-            Map.of("scattering", evaluate(spatialSamples, density, 1),
+                                     "energyGap", energy - height, "regionWidth", width),
+            Map.of("scattering", new Plot(spatialSamples, density),
+                   "wave", new Plot(spatialSamples, real, imaginary),
                    "transmission", evaluate(energies, e -> 100 * transmission(e, height, width, waveScale), 1)),
             regime);
     }

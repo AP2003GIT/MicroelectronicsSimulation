@@ -3,6 +3,7 @@ export type ModelId = 'pn' | 'mosfet' | 'well' | 'diffusion' | 'tunneling' | 'mo
 export interface Samples {
   x: number[];
   y: number[];
+  imaginary?: number[];
 }
 
 export interface Result {

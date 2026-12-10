@@ -7,20 +7,41 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createDeviceMesh } from './device-meshes';
-import { baseCarrierProfile, type DeviceKind } from './device-geometry';
-import type { Result } from './models';
+import { baseCarrierProfile, isQuantumKind, type SceneKind } from './device-geometry';
+import { createQuantumMesh } from './quantum-meshes';
+import type { Result, Samples } from './models';
 
 @Component({
   selector: 'device-model-3d',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (quantum() && !unavailable()) {
+      <div class="quantum-controls">
+        <div class="view-group" role="group" aria-label="3D quantum quantity">
+          <button type="button" [attr.aria-pressed]="!density()" (click)="setDensity(false)">Wavefunction</button>
+          <button type="button" [attr.aria-pressed]="density()" (click)="setDensity(true)">Probability density</button>
+        </div>
+        @if (!density()) {
+          <div class="model-actions" role="group" aria-label="Wavefunction phase">
+            <button type="button" class="quiet-button" (click)="togglePhase()">{{ phasePlaying() ? 'Pause phase' : 'Play phase' }}</button>
+            <button type="button" class="quiet-button" (click)="resetPhase()">Reset phase</button>
+          </div>
+        }
+      </div>
+    }
     <div class="model-surface" #surface>
-      <canvas #canvas [attr.aria-label]="description()" role="img"></canvas>
+      <canvas #canvas [attr.aria-label]="description() + (quantum() ? (density() ? '. Probability density' : '. Complex wavefunction') : '')" role="img"></canvas>
       @if (unavailable()) {
-        <p class="model-placeholder" role="status">3D rendering is unavailable in this browser. The 2D cross-section is available.</p>
+        <p class="model-placeholder" role="status">3D rendering is unavailable in this browser. {{ quantum() ? 'The 2D plots are available below.' : 'Select Cross-section for the 2D view.' }}</p>
       }
     </div>
     @if (!unavailable()) {
+      @if (quantum()) {
+        <div class="wave-axes">
+          <strong>{{ density() ? 'Height: |ψ|²' : 'Height: Re ψ · Depth: Im ψ' }}</strong>
+          <span>{{ density() ? 'Density stays fixed under a global phase rotation.' : 'Phase playback uses a fixed display speed.' }}</span>
+        </div>
+      }
       <div class="model-controls">
         <p>Drag to orbit. Scroll or pinch to zoom.</p>
         <div class="model-actions" aria-label="3D camera controls" role="group">
@@ -42,13 +63,19 @@ import type { Result } from './models';
     .model-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 8px; color: var(--muted); font-size: var(--type-sm); }
     .model-actions { display: flex; flex-wrap: wrap; gap: 0 4px; }
     .model-actions button { min-width: 44px; }
+    .quantum-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
+    .wave-axes { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--muted); font-size: var(--type-sm); margin-top: 8px; }
+    .wave-axes strong { color: var(--accent); }
   `,
 })
 export class DeviceModel3d {
-  readonly kind = input.required<DeviceKind>();
+  readonly kind = input.required<SceneKind>();
   readonly result = input.required<Result>();
   readonly description = input.required<string>();
   readonly unavailable = signal(false);
+  readonly quantum = () => isQuantumKind(this.kind());
+  readonly density = signal(false);
+  readonly phasePlaying = signal(false);
   private readonly ready = signal(false);
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
@@ -59,7 +86,11 @@ export class DeviceModel3d {
   private renderer?: WebGLRenderer;
   private controls?: OrbitControls;
   private mesh?: ReturnType<typeof createDeviceMesh>;
-  private activeKind?: DeviceKind;
+  private activeKind?: SceneKind;
+  private quantumMesh?: ReturnType<typeof createQuantumMesh>;
+  private wave?: Samples;
+  private regionWidth = 0;
+  private phase = 0;
   private observer?: ResizeObserver;
   private frame = 0;
   private lastFrame = 0;
@@ -100,9 +131,28 @@ export class DeviceModel3d {
   reset() {
     const controls = this.controls;
     if (!controls) return;
-    this.camera.position.set(7.6, 4.9, 10.8).multiplyScalar(Math.max(1, 0.93 / this.camera.aspect));
+    if (this.quantum()) this.camera.position.set(3.0, 4.2, 11.7);
+    else this.camera.position.set(7.6, 4.9, 10.8);
+    this.camera.position.multiplyScalar(Math.max(1, 0.93 / this.camera.aspect));
     controls.target.set(0, -0.18, 0);
     controls.update();
+    this.invalidate();
+  }
+
+  setDensity(density: boolean) {
+    this.density.set(density);
+    if (density) this.phasePlaying.set(false);
+    this.invalidate();
+  }
+
+  togglePhase() {
+    this.phasePlaying.update(playing => !playing);
+    this.invalidate();
+  }
+
+  resetPhase() {
+    this.phasePlaying.set(false);
+    this.phase = 0;
     this.invalidate();
   }
 
@@ -145,21 +195,35 @@ export class DeviceModel3d {
     this.invalidate();
   }
 
-  private apply(kind: DeviceKind, result: Result) {
+  private apply(kind: SceneKind, result: Result) {
     const m = result.metrics;
+    if (kind !== this.activeKind) {
+      this.removeModel();
+      this.activeKind = kind;
+      this.grid.position.y = isQuantumKind(kind) ? -1.7 : -1.06;
+      this.phase = 0;
+      this.reset();
+    }
+    if (isQuantumKind(kind)) {
+      this.wave = result.plots['wave'];
+      this.regionWidth = m['regionWidth'];
+      if (this.wave && !this.quantumMesh) {
+        this.quantumMesh = createQuantumMesh(kind, this.wave.x.length);
+        this.scene.add(this.quantumMesh.group);
+      }
+      this.invalidate();
+      return;
+    }
     if (kind === 'pn') this.target = [m['xp'] / m['sectionSpan'], m['xn'] / m['sectionSpan']];
     else if (kind === 'mosfet') this.target = [m['sourceInversion'], m['drainInversion']];
     else if (kind === 'bjt') {
       this.target = [m['beDepletionRatio'], m['bcDepletionRatio'], ...baseCarrierProfile(m['emitterExcess'], m['collectorExcess'])];
     }
     else this.target = [m['depletionWidth'] / m['maxDepletion'], m['oxideNm'], result.regime === 'Depletion' || result.regime === 'Flat band' ? 0 : 1];
-    if (this.activeKind !== kind || !this.mesh) {
-      this.removeDevice();
-      this.activeKind = kind;
+    if (!this.mesh) {
       this.mesh = createDeviceMesh(kind);
       this.scene.add(this.mesh.group);
       this.displayed = [...this.target];
-      this.reset();
     }
     this.invalidate();
   }
@@ -172,6 +236,15 @@ export class DeviceModel3d {
     this.frame = 0;
     const elapsed = this.lastFrame ? Math.min(100, time - this.lastFrame) : 16;
     this.lastFrame = time;
+    if (this.quantumMesh && this.wave) {
+      const rotating = this.phasePlaying() && !this.density();
+      if (rotating) this.phase = (this.phase - 0.0018 * elapsed) % (2 * Math.PI);
+      this.quantumMesh.update(this.wave, this.regionWidth, this.phase, this.density());
+      this.renderer?.render(this.scene, this.camera);
+      if (rotating) this.invalidate();
+      else this.lastFrame = 0;
+      return;
+    }
     let moving = false;
     const factor = 1 - Math.exp(-elapsed / 45);
     for (let i = 0; i < this.target.length; i++) {
@@ -193,17 +266,25 @@ export class DeviceModel3d {
     cancelAnimationFrame(this.frame);
   };
 
-  private removeDevice() {
-    if (!this.mesh) return;
-    this.scene.remove(this.mesh.group);
-    this.mesh.dispose();
+  private removeModel() {
+    if (this.mesh) {
+      this.scene.remove(this.mesh.group);
+      this.mesh.dispose();
+      this.mesh = undefined;
+    }
+    if (this.quantumMesh) {
+      this.scene.remove(this.quantumMesh.group);
+      this.quantumMesh.dispose();
+      this.quantumMesh = undefined;
+      this.wave = undefined;
+    }
   }
 
   private teardown() {
     cancelAnimationFrame(this.frame);
     this.observer?.disconnect();
     this.controls?.dispose();
-    this.removeDevice();
+    this.removeModel();
     this.grid.geometry.dispose();
     this.grid.material.dispose();
     this.renderer?.domElement.removeEventListener('webglcontextlost', this.contextLost);

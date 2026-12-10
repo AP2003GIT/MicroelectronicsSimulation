@@ -1,4 +1,10 @@
 export type DeviceKind = 'pn' | 'mosfet' | 'moscap' | 'bjt';
+export type QuantumKind = 'well' | 'tunneling';
+export type SceneKind = DeviceKind | QuantumKind;
+
+export function isQuantumKind(kind: SceneKind): kind is QuantumKind {
+  return kind === 'well' || kind === 'tunneling';
+}
 export const BASE_PROFILE_SAMPLES = 7;
 
 export function inversionProfile(source: number, drain: number) {
