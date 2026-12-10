@@ -57,6 +57,20 @@ final class DeviceModels {
             case "photodiode" -> photodiode(parameters);
             case "oscillator" -> oscillator(parameters);
             case "inverter" -> inverter(parameters);
+            case "led" -> led(parameters);
+            case "hall" -> hall(parameters);
+            case "single-electron" -> singleElectron(parameters);
+            case "ring" -> ringOscillator(parameters);
+            case "zener" -> zener(parameters);
+            case "varactor" -> varactor(parameters);
+            case "solar" -> solarCell(parameters);
+            case "jfet" -> jfet(parameters);
+            case "thermistor" -> thermistor(parameters);
+            case "four-probe" -> fourPointProbe(parameters);
+            case "thin-film" -> thinFilm(parameters);
+            case "quantum-dot" -> quantumDot(parameters);
+            case "rc-filter" -> rcFilter(parameters);
+            case "nand" -> nand(parameters);
             default -> throw new IllegalArgumentException("Unknown model");
         };
     }
@@ -438,6 +452,298 @@ final class DeviceModels {
         return drainCurrent(gate, drain, threshold, beta) * (1 + 0.06 * drain);
     }
 
+    private static Simulation led(Map<String, String> p) {
+        double current = value(p, "current", 0, 50);
+        double gap = value(p, "gap", 1.65, 3.25);
+        double efficiency = value(p, "efficiency", 0, 80) / 100;
+        double wavelength = 1e9 * H * C / (Q * gap);
+        double power = efficiency * current * gap;
+        double sigma = 25 / Math.sqrt(8 * Math.log(2));
+        double peakDensity = 1e3 * power / (sigma * Math.sqrt(2 * Math.PI));
+        return new Simulation(Map.of(
+                "wavelength", wavelength, "power", power, "photonRate", efficiency * current * 1e-19 / Q),
+            Map.of("spectrum", evaluate(positions(330, 810),
+                       nm -> peakDensity * Math.exp(-0.5 * square((nm - wavelength) / sigma)), 1),
+                   "ledPower", evaluate(positions(0, 50), mA -> efficiency * mA * gap, 1)),
+            power > 0 ? "Emitting" : "Dark");
+    }
+
+    private static Simulation hall(Map<String, String> p) {
+        double current = value(p, "current", 0, 5);
+        double field = value(p, "field", -2, 2);
+        double density = Math.pow(10, value(p, "density", 16, 19)) * 1e6;
+        double thickness = value(p, "thickness", 5, 40);
+        double sign = value(p, "carrier", -1, 1);
+        if (Math.abs(sign) != 1) throw new IllegalArgumentException("Choose electrons (-1) or holes (+1).");
+        double width = 120;
+        double hallCoefficient = 1 / (sign * Q * density);
+        double slope = hallCoefficient * current / (thickness * 1e-6);
+        double voltage = slope * field;
+        double drift = 1e-3 * current / (Q * density * thickness * width * 1e-12);
+        return new Simulation(Map.of(
+                "hallVoltage", voltage, "hallField", -1e3 * voltage / width, "drift", drift,
+                "hallRatio", Math.tanh(voltage / 70), "fieldRatio", field / 2,
+                "currentRatio", current / 5, "carrierSign", sign, "thicknessRatio", thickness / 40),
+            Map.of("hallSweep", evaluate(positions(-2, 2), b -> slope * b, 1),
+                   "hallPotential", evaluate(positions(-width / 2, width / 2), x -> voltage * x / width, 1)),
+            sign < 0 ? "Electron conduction" : "Hole conduction");
+    }
+
+    private static Simulation singleElectron(Map<String, String> p) {
+        double gate = value(p, "gateCharge", 0, 3);
+        double capacitance = value(p, "capacitance", 6, 30);
+        double temperature = value(p, "temperature", 0.8, 4);
+        double charging = 1e21 * Q / (2 * capacitance);
+        double thermal = 1e3 * K * temperature / Q;
+        DoubleUnaryOperator detuning = charge -> charging * (1 - 2 * (charge - Math.floor(charge)));
+        DoubleUnaryOperator conductance = charge -> 1 / square(Math.cosh(detuning.applyAsDouble(charge) / (2 * thermal)));
+        DoubleUnaryOperator averageCharge = charge -> Math.floor(charge) + 1 / (1 + Math.exp(detuning.applyAsDouble(charge) / thermal));
+        double peakFraction = conductance.applyAsDouble(gate);
+        double[] charges = positions(0, 3, 1201);
+        return new Simulation(Map.of(
+                "charging", charging, "detuning", Math.abs(detuning.applyAsDouble(gate)),
+                "conductance", 100 * peakFraction, "gateCharge", gate),
+            Map.of("conductance", evaluate(charges, charge -> 100 * conductance.applyAsDouble(charge), 1),
+                   "islandCharge", evaluate(charges, averageCharge, 1)),
+            peakFraction >= 0.5 ? "Near charge degeneracy" : "Coulomb blockade");
+    }
+
+    private static Simulation ringOscillator(Map<String, String> p) {
+        double stageCount = value(p, "stages", 3, 11);
+        if (stageCount % 2 != 1) throw new IllegalArgumentException("Choose an odd number of stages from 3 to 11.");
+        int stages = (int) stageCount;
+        double capacitance = value(p, "load", 1, 60);
+        double resistance = value(p, "resistance", 1, 20);
+        double supply = value(p, "supply", 0.8, 3.3);
+        double delay = Math.log(2) * resistance * capacitance;
+        double period = 2 * stages * delay / 1e3;
+        double[] times = positions(0, 2 * period);
+        return new Simulation(Map.of(
+                "delay", delay, "period", period, "frequency", 1 / period, "stages", stageCount, "supply", supply),
+            Map.of("stageOne", evaluate(times, ns -> supply * ringLevel(ns / period, 0, stages), 1),
+                   "stageTwo", evaluate(times, ns -> supply * ringLevel(ns / period, 1, stages), 1)),
+            stages + " inverting stages");
+    }
+
+    private static double ringLevel(double cycles, int stage, int stages) {
+        double phase = cycles - (double) stage / (2 * stages) + (stage % 2) * 0.5;
+        return 0.5 + 0.5 * Math.tanh(0.8 * stages * Math.sin(2 * Math.PI * phase));
+    }
+
+    private static Simulation zener(Map<String, String> p) {
+        double supply = value(p, "supply", -12, 2);
+        double breakdown = value(p, "breakdown", 2.4, 9.1);
+        double series = value(p, "series", 100, 1000);
+        double dynamic = value(p, "dynamic", 5, 80);
+        DoubleUnaryOperator current = v -> v < -breakdown ? 1e3 * (v + breakdown) / (series + dynamic)
+            : 1e3 * Math.max(0, v - 0.7) / (series + 12);
+        double i = current.applyAsDouble(supply);
+        double terminal = supply - series * i * 1e-3;
+        double[] supplies = positions(-12, 2);
+        return new Simulation(Map.of("terminal", terminal, "current", i, "power", terminal * i),
+            Map.of("zenerClamp", evaluate(supplies, v -> v - series * current.applyAsDouble(v) * 1e-3, 1),
+                   "zenerCurrent", evaluate(supplies, current, 1)),
+            i < 0 ? "Reverse breakdown" : i > 0 ? "Forward conduction" : "Off");
+    }
+
+    private static Simulation varactor(Map<String, String> p) {
+        double reverse = value(p, "reverse", 0, 16);
+        double atZero = value(p, "atZero", 4, 40);
+        double grading = value(p, "grading", 0.33, 0.6);
+        DoubleUnaryOperator capacitance = v -> atZero / Math.pow(1 + v / 0.7, grading);
+        DoubleUnaryOperator resonance = v -> 1e-6 / (2 * Math.PI * Math.sqrt(100e-9 * capacitance.applyAsDouble(v) * 1e-12));
+        double currentCap = capacitance.applyAsDouble(reverse);
+        double width = 0.25 * atZero / currentCap;
+        double[] volts = positions(0, 16);
+        return new Simulation(Map.of("capacitance", currentCap, "width", width, "resonance", resonance.applyAsDouble(reverse)),
+            Map.of("varactorCap", evaluate(volts, capacitance, 1), "varactorTune", evaluate(volts, resonance, 1)),
+            reverse > 0 ? "Reverse bias" : "Zero bias");
+    }
+
+    private static Simulation solarCell(Map<String, String> p) {
+        double irradiance = value(p, "irradiance", 0, 1200);
+        double temperature = value(p, "temperature", 265, 340);
+        double load = value(p, "operatingPoint", 0, 100) / 100;
+        double voltageScale = 1.2 * K * temperature / Q;
+        double saturation = 1e-7 * Math.pow(temperature / 300, 3)
+            * Math.exp(1.12 * Q / (1.2 * K) * (1.0 / 300 - 1 / temperature));
+        double photo = 0.036 * irradiance;
+        double open = voltageScale * Math.log1p(photo / saturation);
+        DoubleUnaryOperator current = v -> Math.max(0, photo - saturation * Math.expm1(v / voltageScale));
+        double low = 0;
+        double high = open;
+        for (int i = 0; i < 36; i++) {
+            double middle = (low + high) / 2;
+            double derivative = current.applyAsDouble(middle) - middle * saturation * Math.exp(middle / voltageScale) / voltageScale;
+            if (derivative > 0) low = middle;
+            else high = middle;
+        }
+        double optimal = (low + high) / 2;
+        double terminal = load * open;
+        double output = current.applyAsDouble(terminal);
+        double[] operating = positions(0, Math.max(0.05, open));
+        return new Simulation(Map.of("voltage", terminal, "current", output, "power", terminal * output,
+                "maximumPower", optimal * current.applyAsDouble(optimal), "openVoltage", open, "lightFraction", irradiance / 1200),
+            Map.of("solarPower", evaluate(operating, v -> v * current.applyAsDouble(v), 1),
+                   "solarCurrent", evaluate(operating, current, 1)),
+            photo == 0 ? "Dark" : load == 0 ? "Short circuit" : load == 1 ? "Open circuit" : "Delivering power");
+    }
+
+    private static Simulation jfet(Map<String, String> p) {
+        double gate = value(p, "gate", -8, 0);
+        double drain = value(p, "drain", 0, 10);
+        double pinch = value(p, "pinch", 1.5, 7);
+        double idss = value(p, "idss", 1, 15);
+        double opening = Math.max(0, gate + pinch);
+        double current = jfetCurrent(gate, drain, pinch, idss);
+        return new Simulation(Map.of("current", current, "knee", opening,
+                "gm", 2 * idss * Math.min(opening, drain) / square(pinch),
+                "sourceOpening", opening / pinch, "drainOpening", Math.max(0, opening - drain) / pinch),
+            Map.of("jfetOutput", evaluate(positions(0, 10), v -> jfetCurrent(gate, v, pinch, idss), 1),
+                   "jfetTransfer", evaluate(positions(-8, 0), v -> jfetCurrent(v, drain, pinch, idss), 1)),
+            opening == 0 ? "Cutoff" : drain >= opening ? "Pinch-off saturation" : "Ohmic region");
+    }
+
+    private static double jfetCurrent(double gate, double drain, double pinch, double idss) {
+        double opening = Math.max(0, gate + pinch);
+        double channel = Math.min(opening, drain);
+        return idss * channel * (2 * opening - channel) / square(pinch);
+    }
+
+    private static Simulation thermistor(Map<String, String> p) {
+        double temperature = value(p, "temperature", -25, 130);
+        double r25 = value(p, "r25", 0.5, 20);
+        double beta = value(p, "beta", 2000, 5000);
+        double current = value(p, "sense", 5, 100);
+        DoubleUnaryOperator resistance = t -> r25 * Math.exp(beta * (1 / (t + 273.15) - 1 / 298.15));
+        double r = resistance.applyAsDouble(temperature);
+        double[] temperatures = positions(-25, 130);
+        return new Simulation(Map.of("resistance", r, "voltage", r * current * 1e-3,
+                "coefficient", -100 * beta / square(temperature + 273.15), "temperature", temperature),
+            Map.of("thermResistance", evaluate(temperatures, resistance, 1),
+                   "thermVoltage", evaluate(temperatures, t -> current * resistance.applyAsDouble(t) * 1e-3, 1)),
+            temperature < 25 ? "Below reference" : temperature > 25 ? "Above reference" : "25 °C reference");
+    }
+
+    private static Simulation fourPointProbe(Map<String, String> p) {
+        double current = value(p, "probeCurrent", -2, 2);
+        double resistivity = value(p, "resistivity", 2, 200);
+        double thickness = value(p, "filmThickness", 10, 400);
+        double spacing = value(p, "spacing", 0.25, 2);
+        double sheet = 10 * resistivity / thickness;
+        double slope = sheet * Math.log(2) / Math.PI;
+        return new Simulation(Map.of("sheet", sheet, "sensed", slope * current, "resistivity", resistivity,
+                "spacing", spacing, "probeCurrent", current, "filmThickness", thickness),
+            Map.of("probeVoltage", evaluate(positions(-2, 2), i -> slope * i, 1),
+                   "probeProfile", evaluate(positions(-2.25 * spacing, 2.25 * spacing), x ->
+                       sheet * current / (2 * Math.PI) * Math.log(
+                           Math.max(0.025 * spacing, Math.abs(x - 1.5 * spacing)) /
+                           Math.max(0.025 * spacing, Math.abs(x + 1.5 * spacing))), 1)),
+            current == 0 ? "No test current" : current > 0 ? "Forward test current" : "Reversed test current");
+    }
+
+    private static Simulation thinFilm(Map<String, String> p) {
+        double thickness = value(p, "filmThickness", 0, 800);
+        double film = value(p, "filmIndex", 1.2, 2.5);
+        double substrate = value(p, "substrateIndex", 1.5, 3.5);
+        double wavelength = value(p, "wavelength", 400, 700);
+        double reflection = filmReflection(thickness, film, substrate, wavelength);
+        return new Simulation(Map.of("reflection", 100 * reflection, "transmission", 100 * (1 - reflection),
+                "opticalThickness", film * thickness, "filmThickness", thickness, "wavelength", wavelength),
+            Map.of("filmSpectrum", evaluate(positions(400, 700), nm -> 100 * filmReflection(thickness, film, substrate, nm), 1),
+                   "filmSweep", evaluate(positions(0, 800), d -> 100 * filmReflection(d, film, substrate, wavelength), 1)),
+            thickness == 0 ? "Bare substrate" : reflection < 0.01 ? "Low reflection" : "Coherent interference");
+    }
+
+    private static double filmReflection(double thickness, double film, double substrate, double wavelength) {
+        double front = (1 - film) / (1 + film);
+        double back = (film - substrate) / (film + substrate);
+        double cross = 2 * front * back * Math.cos(4 * Math.PI * film * thickness / wavelength);
+        return Math.max(0, (square(front) + square(back) + cross) / (1 + square(front * back) + cross));
+    }
+
+    private static Simulation quantumDot(Map<String, String> p) {
+        double radius = value(p, "radius", 1.5, 15);
+        double mass = value(p, "mass", 0.05, 1);
+        double mode = value(p, "mode", 1, 3);
+        if (mode != Math.rint(mode)) throw new IllegalArgumentException("Choose radial level 1, 2, or 3.");
+        double energy = square(HBAR * mode * Math.PI / (radius * 1e-9)) / (2 * M_E * mass * Q);
+        DoubleUnaryOperator radial = r -> Math.sin(Math.PI * mode * r / radius);
+        return new Simulation(Map.of("energy", energy, "radius", radius, "nodes", mode - 1, "mode", mode),
+            Map.of("dotProbability", evaluate(positions(0, radius), r -> 2 * square(radial.applyAsDouble(r)) / radius, 1),
+                   "dotWave", evaluate(positions(0, radius), r -> Math.sqrt(1 / (2 * Math.PI * radius))
+                       * (r == 0 ? Math.PI * mode / radius : radial.applyAsDouble(r) / r), 1)),
+            mode == 1 ? "Ground state" : "Excited s state");
+    }
+
+    private static Simulation rcFilter(Map<String, String> p) {
+        double resistance = value(p, "resistance", 0.5, 20);
+        double capacitance = value(p, "capacitance", 1, 100);
+        double exponent = value(p, "frequency", 1, 6);
+        double amplitude = value(p, "amplitude", 0.5, 5);
+        double cutoff = 1 / (2 * Math.PI * 1e-6 * resistance * capacitance);
+        double frequency = Math.pow(10, exponent);
+        double ratio = frequency / cutoff;
+        double gain = 1 / Math.hypot(1, ratio);
+        double phase = -Math.atan(ratio);
+        double[] frequencies = positions(1, 6);
+        return new Simulation(Map.of("cutoff", cutoff / 1000, "gainDb", 20 * Math.log10(gain),
+                "phaseDegrees", Math.toDegrees(phase), "linearGain", gain, "phase", phase,
+                "frequencyExponent", exponent, "amplitude", amplitude),
+            Map.of("rcGain", evaluate(frequencies, f -> -10 * Math.log10(1 + square(Math.pow(10, f) / cutoff)), 1),
+                   "rcPhase", evaluate(frequencies, f -> -Math.toDegrees(Math.atan(Math.pow(10, f) / cutoff)), 1),
+                   "rcSignal", evaluate(positions(0, 2e3 / frequency),
+                       ms -> amplitude * gain * Math.sin(2 * Math.PI * frequency * ms * 1e-3 + phase), 1)),
+            ratio < 1 ? "Below cutoff" : "At or above cutoff");
+    }
+
+    private static Simulation nand(Map<String, String> p) {
+        double supply = value(p, "supply", 1.5, 5);
+        double a = supply * value(p, "inputA", 0, 100) / 100;
+        double b = supply * value(p, "inputB", 0, 100) / 100;
+        double threshold = value(p, "threshold", 0.3, 0.7);
+        double output = nandOutput(a, b, supply, threshold);
+        double[] voltages = positions(0, supply);
+        return new Simulation(Map.of("inputA", a, "inputB", b, "output", output,
+                "current", 1e3 * nandPullUp(a, b, supply, output, threshold), "outputRatio", output / supply,
+                "pA", Math.max(0, supply - a - threshold) / supply, "pB", Math.max(0, supply - b - threshold) / supply,
+                "nA", Math.max(0, a - threshold) / supply, "nB", Math.max(0, b - threshold) / supply),
+            Map.of("nandA", evaluate(voltages, v -> nandOutput(v, b, supply, threshold), 1),
+                   "nandB", evaluate(voltages, v -> nandOutput(a, v, supply, threshold), 1)),
+            output <= 0.1 * supply ? "Output low" : output >= 0.9 * supply ? "Output high" : "Switching region");
+    }
+
+    private static double nandOutput(double a, double b, double supply, double threshold) {
+        if (Math.min(a, b) <= threshold) return supply;
+        if (Math.min(a, b) >= supply - threshold) return 0;
+        double low = 0;
+        double high = supply;
+        for (int i = 0; i < 32; i++) {
+            double mid = (low + high) / 2;
+            if (nandPullDown(a, b, mid, threshold) > nandPullUp(a, b, supply, mid, threshold)) high = mid;
+            else low = mid;
+        }
+        return (low + high) / 2;
+    }
+
+    private static double nandPullUp(double a, double b, double supply, double output, double threshold) {
+        return inverterDrain(supply - a, supply - output, threshold, 80e-6)
+            + inverterDrain(supply - b, supply - output, threshold, 80e-6);
+    }
+
+    private static double nandPullDown(double a, double b, double output, double threshold) {
+        double low = 0;
+        double high = output;
+        for (int i = 0; i < 24; i++) {
+            double node = (low + high) / 2;
+            double upper = inverterDrain(a - node, output - node, threshold, 100e-6);
+            double lower = inverterDrain(b, node, threshold, 100e-6);
+            if (upper > lower) low = node;
+            else high = node;
+        }
+        return inverterDrain(b, (low + high) / 2, threshold, 100e-6);
+    }
+
     private static double collectorCurrent(double vbe, double vce, double betaR, double thermalVoltage, double is) {
         double forward = Math.expm1(vbe / thermalVoltage);
         double reverse = Math.expm1((vbe - vce) / thermalVoltage);
@@ -445,7 +751,11 @@ final class DeviceModels {
     }
 
     private static double[] positions(double min, double max) {
-        double[] x = new double[SAMPLES];
+        return positions(min, max, SAMPLES);
+    }
+
+    private static double[] positions(double min, double max, int samples) {
+        double[] x = new double[samples];
         for (int i = 0; i < x.length; i++) {
             x[i] = min + (max - min) * i / (x.length - 1);
         }

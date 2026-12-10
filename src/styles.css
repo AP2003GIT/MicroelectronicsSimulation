@@ -46,12 +46,18 @@ nano-lab { display: grid; min-height: 100dvh; grid-template-columns: 224px minma
   top: 0;
   height: 100dvh;
   flex-direction: column;
-  overflow-y: auto;
+  overflow: hidden;
   border-right: 1px solid var(--border);
   background: var(--surface);
   padding: 24px 16px;
 }
 .brand { display: flex; align-items: center; gap: 12px; margin: 0 0 48px; }
+.sidebar .brand { margin-bottom: 24px; }
+.sidebar nav { min-height: 0; overflow-y: auto; }
+.experiment-search { min-height: 40px; width: 100%; padding: 6px 9px; margin: 0 0 16px; color: var(--text); background: var(--shell); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: var(--type-sm); }
+.experiment-search::placeholder, .empty-experiments { color: var(--muted); }
+.empty-experiments { padding: 8px; font-size: var(--type-sm); }
+.menu-body .experiment-search { margin: 12px 0 0; }
 .chip {
   display: grid;
   position: relative;

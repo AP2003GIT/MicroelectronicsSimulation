@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/c
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DeviceSection } from './device-section';
 import { CircuitView } from './circuit-view';
+import { isCircuitKind } from './device-geometry';
 import { DiffusionView } from './diffusion-view';
 import { QuantumView } from './quantum-view';
 import { LabChart, type Band, type Marker } from './plot';
@@ -16,7 +17,11 @@ const superscripts: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class NanoLab {
-  readonly models = models;
+  readonly experimentQuery = signal('');
+  readonly visibleModels = computed(() => {
+    const query = this.experimentQuery().trim().toLowerCase();
+    return models.filter(model => (model.title + ' ' + model.category).toLowerCase().includes(query));
+  });
   readonly model = signal(models[0]);
   readonly values = signal(defaults(models[0]));
   readonly viewId = signal(models[0].views[0].id);
@@ -34,7 +39,7 @@ class NanoLab {
   });
   readonly circuitKind = computed(() => {
     const id = this.model().id;
-    return id === 'schottky' || id === 'photodiode' || id === 'inverter' ? id : null;
+    return isCircuitKind(id) ? id : null;
   });
   readonly playing = signal(false);
   readonly view = computed(() => this.model().views.find(view => view.id === this.viewId())!);
@@ -64,6 +69,11 @@ class NanoLab {
   readonly marker = computed<Marker | undefined>(() => {
     const result = this.reading();
     if (!result || this.loading()) return undefined;
+    const operatingPoint = this.view().marker;
+    if (operatingPoint) {
+      const source = operatingPoint.fromMetric ? result.metrics : this.values();
+      return { x: source[operatingPoint.x], y: result.metrics[operatingPoint.y] };
+    }
     if (this.model().id === 'mosfet') {
       return {
         x: this.viewId() === 'output' ? this.values()['vds'] : this.values()['vgs'],
@@ -88,6 +98,9 @@ class NanoLab {
       const key = this.viewId() === 'inverterOutput' ? 'output' : 'current';
       return { x: result.metrics['input'], y: result.metrics[key] };
     }
+    if (this.viewId() === 'ledPower') return { x: this.values()['current'], y: result.metrics['power'] };
+    if (this.viewId() === 'hallSweep') return { x: this.values()['field'], y: result.metrics['hallVoltage'] };
+    if (this.viewId() === 'conductance') return { x: this.values()['gateCharge'], y: result.metrics['conductance'] };
     return undefined;
   });
   private readonly saved = new Map<ModelId, Record<string, number>>();

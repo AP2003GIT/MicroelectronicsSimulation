@@ -3,13 +3,15 @@ import {
   inject, input, signal, viewChild,
 } from '@angular/core';
 import {
-  Color, DirectionalLight, GridHelper, HemisphereLight, PerspectiveCamera, Scene, Spherical, WebGLRenderer,
+  Color, DirectionalLight, GridHelper, HemisphereLight, PerspectiveCamera, Scene, Spherical, WebGLRenderer, type Group,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createDeviceMesh } from './device-meshes';
 import { circuitSceneValues, createCircuitMesh } from './circuit-meshes';
 import { createDiffusionMesh } from './diffusion-mesh';
-import { baseCarrierProfile, isQuantumKind, type CircuitKind, type SceneKind } from './device-geometry';
+import { baseCarrierProfile, isAnimatedCircuitKind, isAppliedKind, isCircuitKind, isQuantumKind, type CircuitKind, type SceneKind } from './device-geometry';
+import { animatedCircuitValues, createAnimatedCircuitMesh } from './experiment-meshes';
+import { appliedCircuitValues, createAppliedMesh } from './applied-meshes';
 import { createQuantumMesh } from './quantum-meshes';
 import type { Result, Samples } from './models';
 
@@ -34,7 +36,7 @@ import type { Result, Samples } from './models';
     <div class="model-surface" #surface>
       <canvas #canvas [attr.aria-label]="description() + (quantum() ? (density() ? '. Probability density' : '. Complex wavefunction') : '')" role="img"></canvas>
       @if (unavailable()) {
-        <p class="model-placeholder" role="status">3D rendering is unavailable in this browser. {{ quantum() || kind() === 'diffusion' ? 'The 2D plots are available below.' : 'Select Cross-section for the 2D view.' }}</p>
+        <p class="model-placeholder" role="status">3D rendering is unavailable. {{ hasCrossSection() ? 'Select Cross-section for the 2D view.' : 'The 2D plots are available below.' }}</p>
       }
     </div>
     @if (!unavailable()) {
@@ -46,6 +48,9 @@ import type { Result, Samples } from './models';
       }
       <div class="model-controls">
         <p>Drag to orbit. Scroll or pinch to zoom.</p>
+        @if (animated()) {
+          <button type="button" class="quiet-button" (click)="toggleMotion()">{{ motionPlaying() ? 'Pause motion' : 'Play motion' }}</button>
+        }
         <div class="model-actions" aria-label="3D camera controls" role="group">
           <button type="button" class="quiet-button" (click)="rotate(-1)">Rotate left</button>
           <button type="button" class="quiet-button" (click)="rotate(1)">Rotate right</button>
@@ -76,6 +81,8 @@ export class DeviceModel3d {
   readonly description = input.required<string>();
   readonly unavailable = signal(false);
   readonly quantum = () => isQuantumKind(this.kind());
+  readonly animated = () => isAnimatedCircuitKind(this.kind()) || isAppliedKind(this.kind());
+  readonly hasCrossSection = () => !this.quantum() && this.kind() !== 'diffusion' && !isCircuitKind(this.kind());
   readonly density = signal(false);
   readonly phasePlaying = signal(false);
   private readonly ready = signal(false);
@@ -85,9 +92,10 @@ export class DeviceModel3d {
   private readonly camera = new PerspectiveCamera(36, 1, 0.1, 80);
   private readonly grid = new GridHelper(18, 30, 0x593971, 0x30203e);
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  readonly motionPlaying = signal(!this.reducedMotion.matches);
   private renderer?: WebGLRenderer;
   private controls?: OrbitControls;
-  private mesh?: ReturnType<typeof createDeviceMesh> | ReturnType<typeof createCircuitMesh>;
+  private mesh?: { group: Group; update(values: readonly number[], seconds: number): boolean | void; dispose(): void };
   private activeKind?: SceneKind;
   private quantumMesh?: ReturnType<typeof createQuantumMesh>;
   private diffusionMesh?: ReturnType<typeof createDiffusionMesh>;
@@ -136,6 +144,7 @@ export class DeviceModel3d {
     if (!controls) return;
     if (this.kind() === 'diffusion') this.camera.position.set(2.1, 3.0, 9.5);
     else if (this.quantum()) this.camera.position.set(3.0, 4.2, 11.7);
+    else if (this.kind() === 'ring') this.camera.position.set(6.8, 7.5, 10.2);
     else this.camera.position.set(7.6, 4.9, 10.8);
     const fittingAspect = this.kind() === 'diffusion' ? 1.28 : 0.93;
     this.camera.position.multiplyScalar(Math.max(1, fittingAspect / this.camera.aspect));
@@ -158,6 +167,11 @@ export class DeviceModel3d {
   resetPhase() {
     this.phasePlaying.set(false);
     this.phase = 0;
+    this.invalidate();
+  }
+
+  toggleMotion() {
+    this.motionPlaying.update(playing => !playing);
     this.invalidate();
   }
 
@@ -229,7 +243,7 @@ export class DeviceModel3d {
       this.invalidate();
       return;
     }
-    if (kind === 'schottky' || kind === 'photodiode' || kind === 'inverter') {
+    if (isCircuitKind(kind)) {
       this.applyCircuit(kind, result);
       return;
     }
@@ -248,9 +262,12 @@ export class DeviceModel3d {
   }
 
   private applyCircuit(kind: CircuitKind, result: Result) {
-    this.target = circuitSceneValues(kind, result);
+    const applied = isAppliedKind(kind);
+    const animated = isAnimatedCircuitKind(kind);
+    this.target = applied ? appliedCircuitValues(kind, result)
+      : animated ? animatedCircuitValues(kind, result) : circuitSceneValues(kind, result);
     if (!this.mesh) {
-      this.mesh = createCircuitMesh(kind);
+      this.mesh = applied ? createAppliedMesh(kind) : animated ? createAnimatedCircuitMesh(kind) : createCircuitMesh(kind);
       this.scene.add(this.mesh.group);
       this.displayed = [...this.target];
     }
@@ -284,9 +301,10 @@ export class DeviceModel3d {
         moving = true;
       }
     }
-    this.mesh?.update(this.displayed);
+    const animate = !!this.mesh && this.animated() && this.motionPlaying();
+    const hasMotion = this.mesh?.update(this.displayed, animate ? elapsed / 1000 : 0);
     this.renderer?.render(this.scene, this.camera);
-    if (moving) this.invalidate();
+    if (moving || (animate && hasMotion)) this.invalidate();
     else this.lastFrame = 0;
   };
 

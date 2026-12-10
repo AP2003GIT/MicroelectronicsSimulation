@@ -1,11 +1,27 @@
 export type DeviceKind = 'pn' | 'mosfet' | 'moscap' | 'bjt';
 export type QuantumKind = 'well' | 'tunneling' | 'oscillator';
-export type CircuitKind = 'schottky' | 'photodiode' | 'inverter';
+export type StaticCircuitKind = 'schottky' | 'photodiode' | 'inverter';
+export type AnimatedCircuitKind = 'led' | 'hall' | 'single-electron' | 'ring';
+const appliedKinds = ['zener', 'varactor', 'solar', 'jfet', 'thermistor', 'four-probe', 'thin-film', 'quantum-dot', 'rc-filter', 'nand'] as const;
+export type AppliedKind = typeof appliedKinds[number];
+export type CircuitKind = StaticCircuitKind | AnimatedCircuitKind | AppliedKind;
 export type SceneKind = DeviceKind | QuantumKind | CircuitKind | 'diffusion';
 export const DIFFUSION_WINDOW_UM = 22;
 
 export function isQuantumKind(kind: SceneKind): kind is QuantumKind {
   return kind === 'well' || kind === 'tunneling' || kind === 'oscillator';
+}
+
+export function isAnimatedCircuitKind(kind: string): kind is AnimatedCircuitKind {
+  return kind === 'led' || kind === 'hall' || kind === 'single-electron' || kind === 'ring';
+}
+
+export function isAppliedKind(kind: string): kind is AppliedKind {
+  return appliedKinds.some(id => id === kind);
+}
+
+export function isCircuitKind(kind: string): kind is CircuitKind {
+  return kind === 'schottky' || kind === 'photodiode' || kind === 'inverter' || isAnimatedCircuitKind(kind) || isAppliedKind(kind);
 }
 export const BASE_PROFILE_SAMPLES = 7;
 

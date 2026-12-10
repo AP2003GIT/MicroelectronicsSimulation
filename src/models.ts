@@ -1,7 +1,10 @@
 import { additionalModels } from './additional-models';
+import { experimentModels } from './experiment-models';
+import { appliedModels } from './applied-models';
+import type { AppliedKind } from './device-geometry';
 
 export type ModelId = 'pn' | 'mosfet' | 'well' | 'diffusion' | 'tunneling' | 'moscap' | 'bjt'
-  | 'schottky' | 'photodiode' | 'oscillator' | 'inverter';
+  | 'schottky' | 'photodiode' | 'oscillator' | 'inverter' | 'led' | 'hall' | 'single-electron' | 'ring' | AppliedKind;
 
 export interface Samples {
   x: number[];
@@ -23,6 +26,7 @@ export interface ChartView {
   y: string;
   xRange?: readonly [number, number];
   yRange?: readonly [number, number];
+  marker?: { x: string; y: string; fromMetric?: boolean };
 }
 
 export interface Parameter {
@@ -266,6 +270,8 @@ export const models: Model[] = [
     source: { title: 'University of Washington · Ebers–Moll model', url: 'https://dunham.ece.uw.edu/ee482/Fall02/BJT.pdf#page=15' },
   },
   ...additionalModels,
+  ...experimentModels,
+  ...Object.values(appliedModels),
 ];
 
 export function defaults(model: Model): Record<string, number> {

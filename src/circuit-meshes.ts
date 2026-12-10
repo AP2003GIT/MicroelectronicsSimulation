@@ -1,8 +1,8 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
-import type { CircuitKind } from './device-geometry';
+import type { StaticCircuitKind } from './device-geometry';
 import type { Result } from './models';
 
-export function circuitSceneValues(kind: CircuitKind, { metrics: m }: Result): number[] {
+export function circuitSceneValues(kind: StaticCircuitKind, { metrics: m }: Result): number[] {
   switch (kind) {
     case 'schottky': return [m['crossSectionRatio']];
     case 'photodiode': return [m['power'] / 100, m['absorptionRatio'], m['wavelength']];
@@ -10,7 +10,7 @@ export function circuitSceneValues(kind: CircuitKind, { metrics: m }: Result): n
   }
 }
 
-export function createCircuitMesh(kind: CircuitKind) {
+export function createCircuitMesh(kind: StaticCircuitKind) {
   const group = new Group();
   const cube = new BoxGeometry(1, 1, 1);
   const materials: MeshStandardMaterial[] = [];

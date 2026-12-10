@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { DeviceModel3d } from './device-model-3d';
-import type { CircuitKind } from './device-geometry';
+import { isAppliedKind, type CircuitKind } from './device-geometry';
+import { appliedModels } from './applied-models';
 import { formatNumber, type Result } from './models';
 
 const sceneInfo = {
@@ -18,6 +19,26 @@ const sceneInfo = {
     title: 'CMOS inverter',
     note: 'Channel thickness represents gate overdrive. The output column follows the fraction of the supply voltage.',
     keys: [['#ec94bb', 'PMOS pull-up'], ['#71adf9', 'NMOS pull-down'], ['#9df1d9', 'Output level']],
+  },
+  led: {
+    title: 'LED emission',
+    note: 'The active layer emits photons. Their color follows the peak wavelength and their brightness follows optical power.',
+    keys: [['#ae88dc', 'p-type layer'], ['#627fc3', 'n-type layer'], ['#ffd7be', 'Emitted photons (color varies)']],
+  },
+  hall: {
+    title: 'Hall bar',
+    note: 'The arrows show the magnetic field. The opposing contact colors show polarity as carriers accumulate to one side.',
+    keys: [['#f4abc9', 'Positive contact / hole'], ['#8bc8fc', 'Negative contact / electron'], ['#f3dba0', 'Magnetic field']],
+  },
+  'single-electron': {
+    title: 'Single-electron transistor',
+    note: 'At a conductance peak, the two charge states have similar energy and the markers can cross the tunnel barriers.',
+    keys: [['#abaabf', 'Source and drain'], ['#f1c198', 'Tunnel barriers'], ['#b29af6', 'Island'], ['#fa9ed2', 'Gate']],
+  },
+  ring: {
+    title: 'Ring oscillator',
+    note: 'Each inverter feeds the next around the loop. The height and color of each column show its output voltage at slowed display speed.',
+    keys: [['#9b7fdb', 'Low output'], ['#a1f7d2', 'High output'], ['#8390bf', 'Feedback connections']],
   },
 };
 
@@ -63,14 +84,26 @@ export class CircuitView {
   readonly kind = input.required<CircuitKind>();
   readonly result = input<Result | null>(null);
   readonly error = input('');
-  readonly info = computed(() => sceneInfo[this.kind()]);
+  readonly info = computed(() => {
+    const kind = this.kind();
+    return isAppliedKind(kind) ? appliedModels[kind].scene : sceneInfo[kind];
+  });
   readonly description = computed(() => {
     const data = this.result();
     if (!data) return this.info().title;
-    switch (this.kind()) {
+    const kind = this.kind();
+    if (isAppliedKind(kind)) {
+      const metric = appliedModels[kind].metrics[0];
+      return this.info().title + '. ' + data.regime + '. ' + metric.name + ' ' + formatNumber(data.metrics[metric.key]) + ' ' + metric.unit;
+    }
+    switch (kind) {
       case 'schottky': return `Schottky contact. ${data.regime}. Depletion depth in micrometers: ${formatNumber(data.metrics['width'])}`;
       case 'photodiode': return `Photodiode. ${data.regime}. Absorbed optical power in microwatts: ${formatNumber(data.metrics['absorbed'])}`;
       case 'inverter': return `CMOS inverter. ${data.regime}. Output voltage: ${formatNumber(data.metrics['output'])} V`;
+      case 'led': return `Light-emitting diode. ${data.regime}. Peak wavelength: ${formatNumber(data.metrics['wavelength'])} nm`;
+      case 'hall': return `Hall bar. ${data.regime}. Transverse voltage: ${formatNumber(data.metrics['hallVoltage'])} mV`;
+      case 'single-electron': return `Single-electron transistor. ${data.regime}. Conductance: ${formatNumber(data.metrics['conductance'])} percent of peak`;
+      case 'ring': return `CMOS ring oscillator. ${data.regime}. Frequency: ${formatNumber(data.metrics['frequency'])} GHz`;
     }
   });
 }

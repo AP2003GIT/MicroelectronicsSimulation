@@ -4,15 +4,17 @@
     <div class="chip" aria-hidden="true"><span></span></div>
     <div><div class="brand-name">NanoLab</div><div class="brand-note">Microelectronics lab</div></div>
   </div>
+  <input #sidebarSearch class="experiment-search" type="search" aria-label="Find an experiment" placeholder="Find an experiment"
+    [value]="experimentQuery()" (input)="experimentQuery.set(sidebarSearch.value)">
   <nav aria-label="Experiments">
     <p class="nav-label">Experiments</p>
-    @for (entry of models; track entry.id) {
+    @for (entry of visibleModels(); track entry.id) {
       <button class="experiment" type="button" [attr.aria-current]="model().id === entry.id ? 'page' : null"
         (click)="select(entry.id)">
         <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
         <span>{{ entry.title }}</span>
       </button>
-    }
+    } @empty { <p class="empty-experiments">No matching experiments.</p> }
   </nav>
 </aside>
 
@@ -32,14 +34,16 @@
       <h2 id="menu-heading">Experiments</h2>
       <button class="quiet-button" type="button" (click)="experimentMenu.close()">Close</button>
     </div>
+    <input #menuSearch class="experiment-search" type="search" aria-label="Find an experiment" placeholder="Find an experiment"
+      [value]="experimentQuery()" (input)="experimentQuery.set(menuSearch.value)">
     <nav aria-label="Experiments">
-      @for (entry of models; track entry.id) {
+      @for (entry of visibleModels(); track entry.id) {
         <button class="experiment" type="button" [attr.aria-current]="model().id === entry.id ? 'page' : null"
           (click)="select(entry.id); experimentMenu.close()">
           <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
           <span>{{ entry.title }}</span>
         </button>
-      }
+      } @empty { <p class="empty-experiments">No matching experiments.</p> }
     </nav>
   </div>
 </dialog>

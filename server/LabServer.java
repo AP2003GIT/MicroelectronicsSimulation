@@ -15,7 +15,8 @@ public final class LabServer {
     private static final int DEFAULT_PORT = 8080;
     private static final Set<String> MODELS = Set.of(
         "pn", "mosfet", "well", "diffusion", "tunneling", "moscap", "bjt",
-        "schottky", "photodiode", "oscillator", "inverter");
+        "schottky", "photodiode", "oscillator", "inverter", "led", "hall", "single-electron", "ring",
+        "zener", "varactor", "solar", "jfet", "thermistor", "four-probe", "thin-film", "quantum-dot", "rc-filter", "nand");
     private static final Path FRONTEND = Path.of("dist", "nanolab", "browser").toAbsolutePath().normalize();
 
     public static void main(String[] args) throws IOException {
