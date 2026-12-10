@@ -1,0 +1,113 @@
+<section class="panel cross-section" aria-labelledby="cross-section-heading">
+  <header class="panel-header section-header">
+    <h2 id="cross-section-heading">{{ show3d() ? '3D device model' : 'Device cross-section' }}</h2>
+    @if (transistor(); as mos) {
+      <span class="regime">{{ mos.state }}</span>
+    } @else if (capacitor(); as cap) {
+      <span class="regime">{{ cap.state }}</span>
+    }
+  </header>
+
+  <div class="view-group device-view-switch" role="group" aria-label="Device view">
+    <button type="button" [attr.aria-pressed]="!show3d()" (click)="show3d.set(false)">Cross-section</button>
+    <button type="button" [attr.aria-pressed]="show3d()" (click)="show3d.set(true)">3D view</button>
+  </div>
+
+  @if (show3d() && result(); as data) {
+    @defer (on immediate) {
+      <device-model-3d [kind]="kind()" [result]="data" [description]="description()"></device-model-3d>
+    } @placeholder {
+      <p class="device-stage section-placeholder">Loading the 3D view…</p>
+    }
+  }
+
+  @if (junction(); as pn) {
+    <figure class="device-figure">
+      @if (!show3d()) {
+      <div class="device-stage junction-stage" role="img" [attr.aria-label]="'Cross-section. ' + description()">
+        <div class="junction-material-labels" aria-hidden="true">
+          <span>p-type silicon</span><span>n-type silicon</span>
+        </div>
+        <div class="junction-wafer" aria-hidden="true">
+          <div class="junction-material junction-p"></div>
+          <div class="junction-material junction-n"></div>
+          <div class="junction-depleted depleted-p" [style.width.%]="pn.pWidth"></div>
+          <div class="junction-depleted depleted-n" [style.width.%]="pn.nWidth"></div>
+          <div class="junction-interface"></div>
+        </div>
+        <div class="junction-scale" aria-hidden="true">
+          <span>−{{ format(pn.span) }} µm</span><span>0 · Junction</span><span>+{{ format(pn.span) }} µm</span>
+        </div>
+      </div>
+      }
+      <figcaption class="section-caption">
+        <span><i class="section-swatch depletion-key" aria-hidden="true"></i> Depletion region</span>
+        @if (show3d()) {
+          <span><i class="section-swatch p-key" aria-hidden="true"></i> p-type silicon</span>
+          <span><i class="section-swatch n-key" aria-hidden="true"></i> n-type silicon</span>
+        }
+        <span>p-side <strong>{{ format(pn.xp) }} µm</strong></span>
+        <span>n-side <strong>{{ format(pn.xn) }} µm</strong></span>
+      </figcaption>
+    </figure>
+  } @else if (transistor(); as mos) {
+    <figure class="device-figure">
+      @if (!show3d()) {
+      <div class="device-stage mos-stage" role="img" [attr.aria-label]="'Cross-section. ' + description()">
+        <div class="mos-stack" aria-hidden="true">
+          <div class="mos-terminals">
+            <span class="mos-terminal">Source</span><span class="mos-gate">Gate</span><span class="mos-terminal">Drain</span>
+          </div>
+          <div class="mos-silicon">
+            <span class="mos-oxide"></span>
+            <span class="mos-doped mos-source">n⁺</span>
+            <span class="mos-doped mos-drain">n⁺</span>
+            <span class="mos-channel" [style.clip-path]="mos.profile"></span>
+            <span class="mos-body-label">p-type body</span>
+          </div>
+        </div>
+      </div>
+      }
+      <figcaption>
+        <div class="section-caption">
+          <span><i class="section-swatch channel-key" aria-hidden="true"></i> Inversion channel</span>
+          <span><i class="section-swatch oxide-key" aria-hidden="true"></i> Gate oxide</span>
+          @if (show3d()) {
+            <span><i class="section-swatch n-key" aria-hidden="true"></i> Source and drain</span>
+            <span><i class="section-swatch p-key" aria-hidden="true"></i> p-type body</span>
+          }
+        </div>
+        <p class="device-note">Channel shading shows inversion charge per unit area on a schematic scale.</p>
+      </figcaption>
+    </figure>
+  } @else if (capacitor(); as cap) {
+    <figure class="device-figure">
+      @if (!show3d()) {
+        <div class="device-stage" role="img" [attr.aria-label]="'Cross-section. ' + description()">
+          <div class="cap-stack" aria-hidden="true">
+            <div class="cap-gate">Gate</div>
+            <div class="cap-oxide" [style.height.px]="4 + cap.oxideNm * 0.45"></div>
+            <div class="cap-body">
+              <span class="cap-depletion" [style.height.%]="cap.depth"></span>
+              @if (cap.state === 'Accumulation' || cap.state === 'Inversion') {
+                <span class="cap-sheet"></span>
+              }
+              <span class="cap-body-label">p-type silicon</span>
+            </div>
+          </div>
+        </div>
+      }
+      <figcaption>
+        <div class="section-caption">
+          <span><i class="section-swatch oxide-key" aria-hidden="true"></i> Oxide <strong>{{ format(cap.oxideNm) }} nm</strong></span>
+          <span><i class="section-swatch depletion-key" aria-hidden="true"></i> Depletion <strong>{{ format(cap.depletionWidth) }} µm</strong></span>
+        </div>
+        @if (cap.state === 'Accumulation' || cap.state === 'Inversion') {
+          <p class="device-note">The surface line shows {{ cap.state === 'Accumulation' ? 'hole accumulation' : 'electron inversion' }}.</p>
+        }
+      </figcaption>
+    </figure>
+  } @else {
+    <p class="device-stage section-placeholder">{{ error() ? 'Cross-section unavailable at these settings.' : 'Calculating the cross-section…' }}</p>
+  }
+</section>

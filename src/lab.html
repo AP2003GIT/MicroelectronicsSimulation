@@ -1,0 +1,215 @@
+<a class="skip" href="#workspace">Skip to simulation</a>
+<aside class="sidebar">
+  <div class="brand">
+    <div class="chip" aria-hidden="true"><span></span></div>
+    <div><div class="brand-name">NanoLab</div><div class="brand-note">Microelectronics lab</div></div>
+  </div>
+  <nav aria-label="Experiments">
+    <p class="nav-label">Experiments</p>
+    @for (entry of models; track entry.id) {
+      <button class="experiment" type="button" [attr.aria-current]="model().id === entry.id ? 'page' : null"
+        (click)="select(entry.id)">
+        <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
+        <span>{{ entry.title }}</span>
+      </button>
+    }
+  </nav>
+</aside>
+
+<header class="mobile-header">
+  <div class="brand">
+    <div class="chip" aria-hidden="true"><span></span></div>
+    <span class="brand-name">NanoLab</span>
+  </div>
+  <button class="menu-button" type="button" aria-haspopup="dialog" (click)="experimentMenu.showModal()">
+    <span class="menu-icon" aria-hidden="true"></span> Experiments
+  </button>
+</header>
+<dialog #experimentMenu class="experiment-menu" aria-labelledby="menu-heading"
+  (click)="$event.target === experimentMenu && experimentMenu.close()">
+  <div class="menu-body">
+    <div class="panel-header">
+      <h2 id="menu-heading">Experiments</h2>
+      <button class="quiet-button" type="button" (click)="experimentMenu.close()">Close</button>
+    </div>
+    <nav aria-label="Experiments">
+      @for (entry of models; track entry.id) {
+        <button class="experiment" type="button" [attr.aria-current]="model().id === entry.id ? 'page' : null"
+          (click)="select(entry.id); experimentMenu.close()">
+          <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
+          <span>{{ entry.title }}</span>
+        </button>
+      }
+    </nav>
+  </div>
+</dialog>
+
+<main id="workspace">
+  <header class="masthead">
+    <span class="breadcrumb">Experiments <span aria-hidden="true">/</span> <strong>{{ model().title }}</strong></span>
+    @if (error()) {
+      <span class="status status-error">Simulation unavailable</span>
+    } @else if (loading()) {
+      <span class="status">Calculating</span>
+    } @else {
+      <span class="status"><span class="status-dot" aria-hidden="true"></span> Java solver connected</span>
+    }
+  </header>
+
+  <div class="workspace">
+    <header class="workspace-title">
+      <div>
+        <p class="eyebrow">{{ model().category }}</p>
+        <h1>{{ model().title }}</h1>
+        <p class="description">{{ model().description }}</p>
+      </div>
+      <span class="model-tag">{{ model().approximation }}</span>
+    </header>
+
+    <section class="metric-row" aria-label="Simulation results" [attr.aria-busy]="loading()">
+      @for (metric of model().metrics; track metric.key) {
+        <article class="metric panel">
+          <h2>{{ metric.name }}</h2>
+          <p>{{ format(reading()?.metrics?.[metric.key]) }} <span>{{ metric.unit }}</span></p>
+        </article>
+      }
+    </section>
+
+    <div class="bench">
+      <section class="parameters panel" aria-labelledby="parameters">
+        <header class="panel-header">
+          <h2 id="parameters">Parameters</h2>
+          <button type="button" class="quiet-button" (click)="reset()"><span aria-hidden="true">↺</span> Reset</button>
+        </header>
+        <div class="playback" role="group" [attr.aria-label]="model().playback.label">
+          <div class="playback-label">
+            <strong>{{ model().playback.label }}</strong>
+            <span>{{ parameterText(sweep().parameter, values()[sweep().parameter.key]) }}</span>
+          </div>
+          <div class="playback-actions">
+            <button type="button" class="quiet-button" (click)="rewind()" [disabled]="loading()">Rewind</button>
+            <button type="button" class="play-button" (click)="togglePlayback()" [disabled]="loading() || !!error()">
+              {{ playing() ? 'Pause' : 'Play' }}
+            </button>
+          </div>
+        </div>
+        <div class="sliders">
+          @for (parameter of model().parameters; track parameter.key) {
+            <div class="parameter">
+              <div class="parameter-title">
+                <label [for]="parameter.key">{{ parameter.name }}</label>
+                <output [attr.for]="parameter.key" aria-live="off">{{ parameterText(parameter, values()[parameter.key]) }}</output>
+              </div>
+              <input type="range" [id]="parameter.key" [min]="parameter.min" [max]="parameter.max" [step]="parameter.step"
+                [value]="values()[parameter.key]" [attr.aria-valuetext]="parameterText(parameter, values()[parameter.key])"
+                (input)="adjust(parameter.key, $event)">
+              <div class="range-labels" aria-hidden="true">
+                <span>{{ parameterText(parameter, parameter.min) }}</span><span>{{ parameterText(parameter, parameter.max) }}</span>
+              </div>
+            </div>
+          }
+        </div>
+        <div class="presets" aria-label="Presets">
+          <h3>Presets</h3>
+          <div class="preset-list">
+            @for (preset of model().presets; track preset.label) {
+              <button class="preset" type="button" (click)="applyPreset(preset.values)">{{ preset.label }}</button>
+            }
+          </div>
+        </div>
+      </section>
+
+      <div class="simulation-views">
+        @if (sectionKind(); as device) {
+          <device-section [kind]="device" [result]="reading()" [error]="error()"></device-section>
+        }
+        <section class="plot panel" aria-labelledby="plot-heading" [attr.aria-busy]="loading()">
+          <header class="panel-header plot-heading">
+            <div>
+              <p class="eyebrow">Simulation plot</p>
+              <h2 id="plot-heading">{{ view().title }}</h2>
+            </div>
+            <button class="csv-button" type="button" (click)="download()" [disabled]="loading() || !samples()">
+              <span class="download-icon" aria-hidden="true"></span> Download CSV
+            </button>
+          </header>
+          <div class="plot-options">
+            <div class="view-group" role="group" aria-label="Plot quantity">
+              @for (plot of model().views; track plot.id) {
+                <button type="button" [attr.aria-pressed]="viewId() === plot.id" (click)="viewId.set(plot.id)">{{ plot.label }}</button>
+              }
+            </div>
+            @if (reading(); as result) {
+              <span class="regime">{{ result.regime }}</span>
+            }
+          </div>
+
+          @if (samples(); as data) {
+            <lab-chart [view]="view()" [samples]="data" [band]="band()" [marker]="marker()"
+              [reference]="reference()" [yRange]="fluxRange()"></lab-chart>
+            @if (reading(); as result) {
+              @if (model().id === 'pn') {
+                <div class="plot-key" aria-label="Depletion region breakdown">
+                  <span><i class="swatch depletion-swatch"></i> Depletion region</span>
+                  <span>p-side <strong>{{ format(result.metrics['xp']) }} µm</strong></span>
+                  <span>n-side <strong>{{ format(result.metrics['xn']) }} µm</strong></span>
+                </div>
+              } @else if (model().id === 'mosfet') {
+                <div class="plot-key">
+                  <span><i class="swatch marker-swatch"></i> Operating point</span>
+                  <span>Vɢₛ <strong>{{ format(values()['vgs']) }} V</strong></span>
+                  <span>Vᴅₛ <strong>{{ format(values()['vds']) }} V</strong></span>
+                </div>
+              } @else if (model().id === 'well') {
+                <div class="plot-key">
+                  <span><i class="swatch depletion-swatch"></i> Well boundaries</span>
+                  <span>x = <strong>0 nm</strong></span>
+                  <span>x = <strong>{{ format(values()['width']) }} nm</strong></span>
+                </div>
+              } @else if (model().id === 'tunneling') {
+                <div class="plot-key">
+                  @if (viewId() === 'scattering') {
+                    <span><i class="swatch depletion-swatch"></i> Barrier region</span>
+                    <span>L = <strong>{{ format(values()['barrierWidth']) }} nm</strong></span>
+                  } @else {
+                    <span><i class="swatch marker-swatch"></i> Selected energy</span>
+                  }
+                  <span>Barrier height <strong>{{ format(values()['height']) }} eV</strong></span>
+                </div>
+              } @else if (viewId() === 'concentration') {
+                <div class="plot-key">
+                  <span><i class="swatch reference-swatch"></i> Initial pulse</span>
+                  <span><i class="swatch current-swatch"></i> Current pulse</span>
+                </div>
+              }
+            }
+          } @else {
+            <div class="plot-placeholder">
+              @if (error()) {
+                <p role="alert">{{ error() }}</p>
+                <button class="csv-button" type="button" (click)="retry()">Retry</button>
+              } @else {
+                <p>Calculating the model…</p>
+              }
+            </div>
+          }
+        </section>
+      </div>
+    </div>
+
+    <section class="lesson">
+      <div class="prompt panel">
+        <h2>Try an experiment</h2>
+        <p>{{ model().exercise }}</p>
+      </div>
+      <details class="panel notes">
+        <summary>Model equations and assumptions</summary>
+        <div class="notes-body">
+          <p class="equation">{{ model().equation }}</p>
+          <p>{{ model().notes }}</p>
+          <a [href]="model().source.url" target="_blank" rel="noopener noreferrer">{{ model().source.title }}</a>
+        </div>
+      </details>
+    </section>
+  </div>
+</main>

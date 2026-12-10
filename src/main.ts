@@ -1,0 +1,235 @@
+import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { bootstrapApplication } from '@angular/platform-browser';
+import { DeviceSection } from './device-section';
+import { LabChart, type Band, type Marker } from './plot';
+import { defaults, formatNumber, models, type ModelId, type Parameter, type Result } from './models';
+
+const superscripts: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+
+@Component({
+  selector: 'nano-lab',
+  imports: [LabChart, DeviceSection],
+  templateUrl: './lab.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class NanoLab {
+  readonly models = models;
+  readonly model = signal(models[0]);
+  readonly values = signal(defaults(models[0]));
+  readonly viewId = signal(models[0].views[0].id);
+  readonly reading = signal<Result | null>(null);
+  readonly loading = signal(true);
+  readonly error = signal('');
+  readonly format = formatNumber;
+  readonly sectionKind = computed(() => {
+    const id = this.model().id;
+    return id === 'pn' || id === 'mosfet' || id === 'moscap' ? id : null;
+  });
+  readonly playing = signal(false);
+  readonly view = computed(() => this.model().views.find(view => view.id === this.viewId())!);
+  readonly samples = computed(() => this.reading()?.plots[this.viewId()]);
+  readonly sweep = computed(() => {
+    const model = this.model();
+    const parameter = model.parameters.find(parameter => parameter.key === model.playback.key)!;
+    return { parameter, end: model.playback.end ?? parameter.max };
+  });
+  readonly band = computed<Band | undefined>(() => {
+    const result = this.reading();
+    if (!result) return undefined;
+    switch (this.model().id) {
+      case 'pn': return { left: -result.metrics['xp'], right: result.metrics['xn'], divider: 0 };
+      case 'well': return { left: 0, right: this.values()['width'] };
+      case 'tunneling':
+        if (this.viewId() === 'scattering') return { left: 0, right: this.values()['barrierWidth'] };
+        break;
+    }
+    return undefined;
+  });
+  readonly reference = computed(() => this.viewId() === 'concentration' ? this.reading()?.plots['initial'] : undefined);
+  readonly fluxRange = computed<readonly [number, number] | undefined>(() => {
+    const limit = this.reading()?.metrics['fluxLimit'];
+    return this.viewId() === 'flux' && limit ? [-limit, limit] : undefined;
+  });
+  readonly marker = computed<Marker | undefined>(() => {
+    const result = this.reading();
+    if (!result || this.loading()) return undefined;
+    if (this.model().id === 'mosfet') {
+      return {
+        x: this.viewId() === 'output' ? this.values()['vds'] : this.values()['vgs'],
+        y: result.metrics['current'],
+      };
+    }
+    if (this.viewId() === 'transmission') {
+      return { x: this.values()['energy'], y: result.metrics['transmission'] };
+    }
+    if (this.model().id === 'moscap') {
+      const key = this.viewId() === 'capacitance' ? 'cv' : 'depletionWidth';
+      return { x: this.values()['gate'], y: result.metrics[key] };
+    }
+    if (this.model().id === 'bjt') {
+      const key = this.viewId() === 'bjtOutput' ? 'vce' : 'vbe';
+      return { x: this.values()[key], y: result.metrics['collector'] };
+    }
+    return undefined;
+  });
+  private readonly saved = new Map<ModelId, Record<string, number>>();
+  private timer?: ReturnType<typeof setTimeout>;
+  private request?: AbortController;
+  private frame = 0;
+  private playbackId = 0;
+
+  constructor() {
+    this.schedule(0);
+  }
+
+  select(id: ModelId) {
+    if (id === this.model().id) return;
+    const next = models.find(model => model.id === id)!;
+    this.saved.set(this.model().id, this.values());
+    this.model.set(next);
+    this.values.set(this.saved.get(id) ?? defaults(next));
+    this.viewId.set(next.views[0].id);
+    this.reading.set(null);
+    this.schedule(0);
+  }
+
+  reset() {
+    this.values.set(defaults(this.model()));
+    this.viewId.set(this.model().views[0].id);
+    this.schedule(0);
+  }
+
+  applyPreset(values: Record<string, number>) {
+    this.values.set({ ...defaults(this.model()), ...values });
+    this.schedule(0);
+  }
+
+  adjust(key: string, event: Event) {
+    const value = (event.target as HTMLInputElement).valueAsNumber;
+    this.values.update(current => ({ ...current, [key]: value }));
+    this.schedule(32, true);
+  }
+
+  retry() {
+    this.schedule(0);
+  }
+
+  togglePlayback() {
+    if (this.playing()) {
+      this.pause();
+      return;
+    }
+    if (this.loading() || this.error()) return;
+    const { parameter, end } = this.sweep();
+    const current = this.values()[parameter.key];
+    const start = current >= end ? parameter.min : current;
+    const startTime = performance.now();
+    const duration = 6500;
+    const playbackId = ++this.playbackId;
+    let lastRequestTime = -Infinity;
+    this.playing.set(true);
+
+    const tick = async (now: number) => {
+      if (playbackId !== this.playbackId) return;
+      const progress = Math.max(0, Math.min(1, (now - startTime) / duration));
+      const approximate = start + (end - start) * progress;
+      const steps = Math.round((approximate - parameter.min) / parameter.step);
+      const value = progress === 1 ? end
+        : Math.min(end, Number((parameter.min + steps * parameter.step).toFixed(8)));
+      if (value !== this.values()[parameter.key] && (now - lastRequestTime >= 40 || progress === 1)) {
+        lastRequestTime = now;
+        const ok = await this.simulate({ ...this.values(), [parameter.key]: value }, true);
+        if (playbackId !== this.playbackId) return;
+        if (!ok) {
+          this.pause();
+          return;
+        }
+      }
+      if (progress === 1) this.pause();
+      else this.frame = requestAnimationFrame(tick);
+    };
+    this.frame = requestAnimationFrame(tick);
+  }
+
+  rewind() {
+    const { parameter } = this.sweep();
+    this.values.update(values => ({ ...values, [parameter.key]: parameter.min }));
+    this.schedule(0);
+  }
+
+  private pause() {
+    if (!this.playing()) return;
+    this.playbackId++;
+    cancelAnimationFrame(this.frame);
+    this.request?.abort();
+    this.playing.set(false);
+  }
+
+  private schedule(delay: number, coalesce = false) {
+    this.pause();
+    this.error.set('');
+    this.loading.set(true);
+    if (coalesce && this.timer !== undefined) return;
+    clearTimeout(this.timer);
+    if (!coalesce) this.request?.abort();
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      this.request?.abort();
+      void this.simulate(this.values());
+    }, delay);
+  }
+
+  private async simulate(values: Record<string, number>, playback = false): Promise<boolean> {
+    const controller = new AbortController();
+    this.request = controller;
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(values)) params.set(key, String(value));
+    try {
+      const response = await fetch('/api/simulations/' + this.model().id + '?' + params, { signal: controller.signal });
+      if (!response.ok) {
+        const body = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
+        throw new Error(body.error ?? 'The Java simulation server is unavailable. Check that it is running, then retry.');
+      }
+      const result: Result = await response.json();
+      if (controller.signal.aborted) return false;
+      if (playback) this.values.set(values);
+      this.reading.set(result);
+      return true;
+    } catch (error) {
+      if (controller.signal.aborted || this.timer !== undefined) return false;
+      this.reading.set(null);
+      this.error.set(error instanceof TypeError
+        ? 'Could not reach the Java simulation server. Check that it is running, then retry.'
+        : error instanceof Error ? error.message : 'Simulation failed.');
+      return false;
+    } finally {
+      if (!playback && !controller.signal.aborted && this.timer === undefined) this.loading.set(false);
+    }
+  }
+
+  parameterText(parameter: Parameter, value: number) {
+    if (parameter.logarithmic) {
+      const exponent = Math.floor(value);
+      const base = (10 ** (value - exponent)).toLocaleString('en', { maximumFractionDigits: 2 });
+      const power = String(exponent).split('').map(digit => superscripts[digit]).join('');
+      return base + ' × 10' + power + ' ' + parameter.unit;
+    }
+    return [this.format(value), parameter.unit].filter(Boolean).join(' ');
+  }
+
+  download() {
+    const samples = this.samples();
+    if (!samples || this.loading()) return;
+    const view = this.view();
+    const rows = samples.x.map((x, i) => x + ',' + samples.y[i]);
+    const file = new Blob([view.x + ',' + view.y + '\n' + rows.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'nanolab-' + this.model().id + '-' + view.id + '.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+bootstrapApplication(NanoLab).catch(console.error);
