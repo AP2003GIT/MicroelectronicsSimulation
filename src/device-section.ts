@@ -15,7 +15,14 @@ export class DeviceSection {
   readonly result = input<Result | null>(null);
   readonly error = input('');
   readonly format = formatNumber;
-  readonly show3d = signal(false);
+  private readonly deviceView3d = signal(false);
+  private readonly bjtView3d = signal(true);
+  readonly show3d = computed(() => this.kind() === 'bjt' ? this.bjtView3d() : this.deviceView3d());
+
+  selectView(show3d: boolean) {
+    if (this.kind() === 'bjt') this.bjtView3d.set(show3d);
+    else this.deviceView3d.set(show3d);
+  }
 
   readonly junction = computed(() => {
     const result = this.result();
@@ -52,6 +59,24 @@ export class DeviceSection {
     return { depletionWidth, depth: 64 * depletionWidth / maxDepletion, oxideNm, state: result.regime };
   });
 
+  readonly bipolar = computed(() => {
+    const result = this.result();
+    if (this.kind() !== 'bjt' || !result) return null;
+    const { vbe, vbc, beDepletionRatio, bcDepletionRatio } = result.metrics;
+    const bias = (voltage: number) => voltage > 0 ? 'Forward biased' : voltage < 0 ? 'Reverse biased' : 'Zero bias';
+    const state = result.regime === 'Cutoff bias' ? 'Cutoff' : result.regime === 'Saturation bias' ? 'Saturation' : 'Forward active';
+    const explanation = state === 'Cutoff'
+      ? 'Neither junction injects excess electrons into the base.'
+      : state === 'Saturation'
+        ? 'Both junctions inject electrons into the base, increasing stored charge.'
+        : 'The emitter injects electrons into the base. The collector junction collects them.';
+    return {
+      state, explanation, vbe, vbc,
+      emitterBias: bias(vbe), collectorBias: bias(vbc),
+      emitterBandHeight: 11 * beDepletionRatio, collectorBandHeight: 13 * bcDepletionRatio,
+    };
+  });
+
   readonly description = computed(() => {
     const pn = this.junction();
     if (pn) return `PN junction. The depletion region extends ${this.format(pn.xp)} micrometers into p-type silicon and ${this.format(pn.xn)} micrometers into n-type silicon.`;
@@ -59,6 +84,8 @@ export class DeviceSection {
     if (mos) return `NMOS. ${mos.state}. The inversion charge magnitude divided by oxide capacitance is ${this.format(mos.source)} volts at the source and ${this.format(mos.drain)} volts at the drain.`;
     const cap = this.capacitor();
     if (cap) return `MOS capacitor. ${cap.state}. The oxide is ${this.format(cap.oxideNm)} nanometers thick, and the depletion depth is ${this.format(cap.depletionWidth)} micrometers.`;
+    const bjt = this.bipolar();
+    if (bjt) return `NPN transistor. ${bjt.state}. Base–emitter junction: ${bjt.emitterBias}. Base–collector junction: ${bjt.collectorBias}. ${bjt.explanation}`;
     return 'Device model';
   });
 }

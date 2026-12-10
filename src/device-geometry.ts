@@ -1,9 +1,19 @@
-export type DeviceKind = 'pn' | 'mosfet' | 'moscap';
+export type DeviceKind = 'pn' | 'mosfet' | 'moscap' | 'bjt';
+export const BASE_PROFILE_SAMPLES = 7;
 
 export function inversionProfile(source: number, drain: number) {
   // The long-channel gradual-channel model makes |Qinv|² linear in x/L.
   return Array.from({ length: 17 }, (_, index) => {
     const x = index / 16;
     return Math.sqrt((1 - x) * source * source + x * drain * drain) / 3;
+  });
+}
+
+export function baseCarrierProfile(emitterExcess: number, collectorExcess: number) {
+  // Sample the ideal thin-base excess profile, then compress its range for legible markers.
+  return Array.from({ length: BASE_PROFILE_SAMPLES }, (_, index) => {
+    const fraction = index / (BASE_PROFILE_SAMPLES - 1);
+    const excess = (1 - fraction) * emitterExcess + fraction * collectorExcess;
+    return Math.min(1, Math.log1p(excess / 1e7) / 15);
   });
 }

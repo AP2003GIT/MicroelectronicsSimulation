@@ -7,7 +7,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createDeviceMesh } from './device-meshes';
-import type { DeviceKind } from './device-geometry';
+import { baseCarrierProfile, type DeviceKind } from './device-geometry';
 import type { Result } from './models';
 
 @Component({
@@ -149,6 +149,9 @@ export class DeviceModel3d {
     const m = result.metrics;
     if (kind === 'pn') this.target = [m['xp'] / m['sectionSpan'], m['xn'] / m['sectionSpan']];
     else if (kind === 'mosfet') this.target = [m['sourceInversion'], m['drainInversion']];
+    else if (kind === 'bjt') {
+      this.target = [m['beDepletionRatio'], m['bcDepletionRatio'], ...baseCarrierProfile(m['emitterExcess'], m['collectorExcess'])];
+    }
     else this.target = [m['depletionWidth'] / m['maxDepletion'], m['oxideNm'], result.regime === 'Depletion' || result.regime === 'Flat band' ? 0 : 1];
     if (this.activeKind !== kind || !this.mesh) {
       this.removeDevice();

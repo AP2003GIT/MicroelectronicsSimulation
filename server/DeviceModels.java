@@ -284,12 +284,24 @@ final class DeviceModels {
         double base = forward / betaF + reverse / betaR;
         double collector = collectorCurrent(vbe, vce, betaR, thermalVoltage, saturationCurrent);
         String state = vbe <= 0 ? "Cutoff bias" : vbc > 0 ? "Saturation bias" : "Forward-active bias";
-        return new Simulation(Map.of("collector", collector * 1e3, "base", base * 1e6, "vbc", vbc),
+        // Add schematic geometry data without changing the Ebers–Moll current calculation.
+        // These nominal built-in potentials set the depletion widths relative to zero bias.
+        double beDepletion = relativeDepletionWidth(0.90, vbe);
+        double bcDepletion = relativeDepletionWidth(0.80, vbc);
+        return new Simulation(Map.of(
+                "collector", collector * 1e3, "base", base * 1e6, "vbe", vbe, "vbc", vbc,
+                "beDepletionRatio", beDepletion, "bcDepletionRatio", bcDepletion,
+                "emitterExcess", Math.max(0, forward / saturationCurrent),
+                "collectorExcess", Math.max(0, reverse / saturationCurrent)),
             Map.of("bjtOutput", evaluate(positions(0, 2),
                        v -> collectorCurrent(vbe, v, betaR, thermalVoltage, saturationCurrent) * 1e3, 1),
                    "bjtTransfer", evaluate(positions(-0.15, 0.8),
                        v -> collectorCurrent(v, vce, betaR, thermalVoltage, saturationCurrent) * 1e3, 1)),
             state);
+    }
+
+    private static double relativeDepletionWidth(double builtIn, double bias) {
+        return Math.sqrt(Math.max(0, 1 - bias / builtIn));
     }
 
     private static double collectorCurrent(double vbe, double vce, double betaR, double thermalVoltage, double is) {

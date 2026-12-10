@@ -256,9 +256,9 @@ export const models: Model[] = [
       { key: 'base', name: 'Base current', unit: 'µA' },
       { key: 'vbc', name: 'Base–collector bias', unit: 'V' },
     ],
-    exercise: 'Start with the saturation preset, then raise the collector–emitter voltage. Watch the base–collector junction change from forward to reverse bias.',
+    exercise: 'Start with the saturation preset, then raise the collector–emitter voltage. Watch the base–collector depletion band widen and electron injection from the collector fall away.',
     equation: 'I꜀ = Iₛ[exp(Vᵦₑ/Vₜ) − 1] − (Iₛ/αʀ)[exp(Vᵦ꜀/Vₜ) − 1]',
-    notes: 'This ideal NPN model uses T = 300 K and Iₛ = 10⁻¹⁵ A. Current is signed positive into the collector and base. A negative collector current can occur when the base drives both junctions into strong forward bias. The model omits the Early effect, series resistance and high injection.',
+    notes: 'This ideal NPN model uses T = 300 K and Iₛ = 10⁻¹⁵ A. Current is signed positive into the collector and base. A negative collector current can occur when both junctions are strongly forward biased. The model omits the Early effect, series resistance and high injection. The schematic uses nominal built-in potentials of 0.90 V and 0.80 V for the base–emitter and base–collector junctions and an ideal linear thin-base excess-carrier profile.',
     source: { title: 'University of Washington · Ebers–Moll model', url: 'https://dunham.ece.uw.edu/ee482/Fall02/BJT.pdf#page=15' },
   },
 ];

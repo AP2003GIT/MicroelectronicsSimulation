@@ -1,11 +1,13 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial,
+  BoxGeometry, BufferAttribute, BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial,
+  SphereGeometry,
 } from 'three';
-import { inversionProfile, type DeviceKind } from './device-geometry';
+import { BASE_PROFILE_SAMPLES, inversionProfile, type DeviceKind } from './device-geometry';
 
 const colors = {
   p: 0x8e527d, n: 0x596cae, depletion: 0xbb84e8,
   contact: 0x8496bd, gate: 0x9c77c6, oxide: 0xf0c783, inversion: 0xe3bfff,
+  emitter: 0x8189d6, emitterDepletion: 0xf1bd83, collectorDepletion: 0xbb84e8, electron: 0x68ebd7,
 };
 
 export function createDeviceMesh(kind: DeviceKind) {
@@ -31,6 +33,7 @@ export function createDeviceMesh(kind: DeviceKind) {
 
   let update: (values: readonly number[]) => void;
   let channel: BufferGeometry | undefined;
+  let carrierDot: SphereGeometry | undefined;
 
   if (kind === 'pn') {
     const left = box(colors.p, 0, 0, 0, 1, 1.25, 3);
@@ -64,7 +67,7 @@ export function createDeviceMesh(kind: DeviceKind) {
       strip.visible = source > 0.001;
       if (strip.visible) updateChannel(strip.geometry, inversionProfile(source, drain));
     };
-  } else {
+  } else if (kind === 'moscap') {
     box(colors.p, 0, -0.27, 0, 6, 1.48, 3.08);
     const depletion = box(colors.depletion, 0, 0, 0, 4.6, 0.85, 3.105);
     const carrierSheet = box(colors.inversion, 0, 0.476, 0, 4.6, 0.035, 3.12);
@@ -81,6 +84,55 @@ export function createDeviceMesh(kind: DeviceKind) {
       carrierSheet.visible = sheet > 0.03;
       carrierSheet.scale.y = 0.035 * sheet;
     };
+  } else {
+    const beInterface = 0.46;
+    const bcInterface = -0.23;
+    box(colors.emitter, 0, 0.74, 0, 4.8, 0.56, 2.9);
+    box(colors.p, 0, (beInterface + bcInterface) / 2, 0, 4.8, beInterface - bcInterface, 2.9);
+    box(colors.n, 0, -0.615, 0, 4.8, 0.77, 2.9);
+    box(colors.contact, 0, 1.09, 0, 1.8, 0.14, 1.35);
+    box(colors.contact, -2.69, 0.12, 0, 0.58, 0.15, 1.25);
+    box(colors.contact, 0, -1.027, 0, 4.1, 0.053, 2.48);
+
+    const beBand = box(colors.emitterDepletion, 0, beInterface, 0, 4.84, 1, 2.94);
+    const bcBand = box(colors.collectorDepletion, 0, bcInterface, 0, 4.84, 1, 2.94);
+    const columns = 7;
+    carrierDot = new SphereGeometry(1, 10, 8);
+    const cloud = new InstancedMesh(carrierDot, material(colors.electron), 2 * columns * BASE_PROFILE_SAMPLES);
+    cloud.frustumCulled = false;
+    group.add(cloud);
+    const dot = new Matrix4();
+
+    update = ([beRatio, bcRatio, ...profile]) => {
+      // The schematic puts most EB depletion in the base and most BC depletion in the collector.
+      const beDepth = 0.18 * beRatio;
+      const bcDepth = 0.22 * bcRatio;
+      beBand.visible = beDepth > 0.001;
+      beBand.scale.y = beDepth;
+      beBand.position.y = beInterface - 0.30 * beDepth;
+      bcBand.visible = bcDepth > 0.001;
+      bcBand.scale.y = bcDepth;
+      bcBand.position.y = bcInterface - 0.30 * bcDepth;
+
+      const top = beInterface - 0.8 * beDepth - 0.045;
+      const bottom = bcInterface + 0.2 * bcDepth + 0.045;
+      let instance = 0;
+      for (const z of [-1.47, 1.47]) {
+        for (const [row, intensity] of profile.entries()) {
+          if (intensity < 0.05) continue;
+          const y = top - (top - bottom) * row / (profile.length - 1);
+          const size = 0.052 * intensity;
+          for (let column = 0; column < columns; column++) {
+            const x = (column - 3) * 0.59 + (row % 2 ? 0.12 : -0.12);
+            dot.makeScale(size, size, size);
+            dot.setPosition(x, y, z);
+            cloud.setMatrixAt(instance++, dot);
+          }
+        }
+      }
+      cloud.count = instance;
+      cloud.instanceMatrix.needsUpdate = true;
+    };
   }
 
   return {
@@ -88,6 +140,7 @@ export function createDeviceMesh(kind: DeviceKind) {
     dispose: () => {
       cube.dispose();
       channel?.dispose();
+      carrierDot?.dispose();
       materials.forEach(value => value.dispose());
     },
   };

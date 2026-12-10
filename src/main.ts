@@ -23,7 +23,7 @@ class NanoLab {
   readonly format = formatNumber;
   readonly sectionKind = computed(() => {
     const id = this.model().id;
-    return id === 'pn' || id === 'mosfet' || id === 'moscap' ? id : null;
+    return id === 'pn' || id === 'mosfet' || id === 'moscap' || id === 'bjt' ? id : null;
   });
   readonly playing = signal(false);
   readonly view = computed(() => this.model().views.find(view => view.id === this.viewId())!);

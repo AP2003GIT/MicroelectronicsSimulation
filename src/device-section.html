@@ -5,12 +5,14 @@
       <span class="regime">{{ mos.state }}</span>
     } @else if (capacitor(); as cap) {
       <span class="regime">{{ cap.state }}</span>
+    } @else if (bipolar(); as bjt) {
+      <span class="regime">{{ bjt.state }}</span>
     }
   </header>
 
   <div class="view-group device-view-switch" role="group" aria-label="Device view">
-    <button type="button" [attr.aria-pressed]="!show3d()" (click)="show3d.set(false)">Cross-section</button>
-    <button type="button" [attr.aria-pressed]="show3d()" (click)="show3d.set(true)">3D view</button>
+    <button type="button" [attr.aria-pressed]="!show3d()" (click)="selectView(false)">Cross-section</button>
+    <button type="button" [attr.aria-pressed]="show3d()" (click)="selectView(true)">3D view</button>
   </div>
 
   @if (show3d() && result(); as data) {
@@ -105,6 +107,44 @@
         @if (cap.state === 'Accumulation' || cap.state === 'Inversion') {
           <p class="device-note">The surface line shows {{ cap.state === 'Accumulation' ? 'hole accumulation' : 'electron inversion' }}.</p>
         }
+      </figcaption>
+    </figure>
+  } @else if (bipolar(); as bjt) {
+    <figure class="device-figure">
+      @if (!show3d()) {
+        <div class="device-stage" role="img" [attr.aria-label]="'Cross-section. ' + description()">
+          <div class="bjt-stack" aria-hidden="true">
+            <div class="bjt-layer bjt-emitter"><span>n⁺ emitter</span></div>
+            <div class="bjt-layer bjt-base"><span>p-type base</span></div>
+            <div class="bjt-layer bjt-collector"><span>n-type collector</span></div>
+            <span class="bjt-band emitter-junction-key" [style.height.%]="bjt.emitterBandHeight"
+              [style.top.%]="30 - 0.2 * bjt.emitterBandHeight"></span>
+            <span class="bjt-band collector-junction-key" [style.height.%]="bjt.collectorBandHeight"
+              [style.top.%]="63 - 0.2 * bjt.collectorBandHeight"></span>
+          </div>
+        </div>
+      }
+      <figcaption>
+        @if (show3d()) {
+          <div class="section-caption">
+            <span><i class="section-swatch emitter-key" aria-hidden="true"></i> n⁺ emitter</span>
+            <span><i class="section-swatch p-key" aria-hidden="true"></i> p-type base</span>
+            <span><i class="section-swatch n-key" aria-hidden="true"></i> n-type collector</span>
+            <span><i class="section-swatch electron-key" aria-hidden="true"></i> Excess electrons</span>
+          </div>
+        }
+        <dl class="bjt-junctions">
+          <div>
+            <dt><i class="section-swatch emitter-junction-key" aria-hidden="true"></i> Base–emitter</dt>
+            <dd>{{ bjt.emitterBias }} <strong>{{ format(bjt.vbe) }} V</strong></dd>
+          </div>
+          <div>
+            <dt><i class="section-swatch collector-junction-key" aria-hidden="true"></i> Base–collector</dt>
+            <dd>{{ bjt.collectorBias }} <strong>{{ format(bjt.vbc) }} V</strong></dd>
+          </div>
+        </dl>
+        <p class="device-note">{{ bjt.explanation }}</p>
+        <p class="device-note">The bands show schematic depletion widths. In 3D, dot size represents excess electron concentration on a compressed scale.</p>
       </figcaption>
     </figure>
   } @else {
