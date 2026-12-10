@@ -135,6 +135,7 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
 .bench { display: grid; grid-template-columns: minmax(248px, 0.68fr) minmax(0, 1.6fr); gap: 16px; align-items: start; }
 .simulation-views { display: grid; gap: 16px; min-width: 0; }
 .parameters, .plot { padding: 16px; min-width: 0; }
+.parameters { container: parameters / inline-size; }
 .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .panel-header h2, .prompt h2 { font-size: var(--type-lg); letter-spacing: -0.022em; font-weight: 710; }
 .quiet-button { padding: 4px 8px; background: transparent; color: var(--accent); border: 0; border-radius: var(--radius); font-size: var(--type-sm); font-weight: 650; white-space: nowrap; }
@@ -176,10 +177,9 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
 .view-group button[aria-pressed="true"] { background: var(--selected); border-color: #75559c; color: var(--text); font-weight: 650; }
 .view-group button:hover:not([aria-pressed="true"]) { color: var(--text); background: var(--selected); }
 .playback {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
-  justify-content: space-between;
   gap: 4px 12px;
   padding: 4px 8px 4px 12px;
   margin-bottom: 12px;
@@ -187,11 +187,11 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
-.playback-label, .playback-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-.playback-label { font-size: var(--type-sm); }
-.playback-label span { color: var(--accent); font-variant-numeric: tabular-nums; }
+.playback-label { display: grid; gap: 2px; font-size: var(--type-sm); }
+.playback-label span { color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.playback-actions { display: flex; align-items: center; gap: 8px; }
 .play-button {
-  min-width: 72px;
+  inline-size: 5.25rem;
   padding: 4px 12px;
   border: 1px solid var(--accent);
   border-radius: var(--radius);
@@ -202,6 +202,9 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
 }
 .play-button:hover:enabled { background: #efdfff; }
 .play-button:disabled { color: var(--shell); }
+@container parameters (width < 21rem) {
+  .playback { grid-template-columns: minmax(0, 1fr); }
+}
 .chart-frame { position: relative; background: var(--plot); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 4px; }
 .chart-axis-label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; min-height: 24px; padding: 0 8px; }
 .chart-axis-label, .chart-x-label { color: var(--muted); font-variant-numeric: tabular-nums; font-size: var(--type-xs); }
