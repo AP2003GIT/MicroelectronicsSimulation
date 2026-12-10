@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DeviceSection } from './device-section';
+import { DiffusionView } from './diffusion-view';
 import { QuantumView } from './quantum-view';
 import { LabChart, type Band, type Marker } from './plot';
 import { defaults, formatNumber, models, type ModelId, type Parameter, type Result } from './models';
@@ -9,7 +10,7 @@ const superscripts: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²',
 
 @Component({
   selector: 'nano-lab',
-  imports: [LabChart, DeviceSection, QuantumView],
+  imports: [LabChart, DeviceSection, QuantumView, DiffusionView],
   templateUrl: './lab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

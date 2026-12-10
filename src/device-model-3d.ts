@@ -7,6 +7,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createDeviceMesh } from './device-meshes';
+import { createDiffusionMesh } from './diffusion-mesh';
 import { baseCarrierProfile, isQuantumKind, type SceneKind } from './device-geometry';
 import { createQuantumMesh } from './quantum-meshes';
 import type { Result, Samples } from './models';
@@ -32,7 +33,7 @@ import type { Result, Samples } from './models';
     <div class="model-surface" #surface>
       <canvas #canvas [attr.aria-label]="description() + (quantum() ? (density() ? '. Probability density' : '. Complex wavefunction') : '')" role="img"></canvas>
       @if (unavailable()) {
-        <p class="model-placeholder" role="status">3D rendering is unavailable in this browser. {{ quantum() ? 'The 2D plots are available below.' : 'Select Cross-section for the 2D view.' }}</p>
+        <p class="model-placeholder" role="status">3D rendering is unavailable in this browser. {{ quantum() || kind() === 'diffusion' ? 'The 2D plots are available below.' : 'Select Cross-section for the 2D view.' }}</p>
       }
     </div>
     @if (!unavailable()) {
@@ -88,6 +89,7 @@ export class DeviceModel3d {
   private mesh?: ReturnType<typeof createDeviceMesh>;
   private activeKind?: SceneKind;
   private quantumMesh?: ReturnType<typeof createQuantumMesh>;
+  private diffusionMesh?: ReturnType<typeof createDiffusionMesh>;
   private wave?: Samples;
   private regionWidth = 0;
   private phase = 0;
@@ -131,9 +133,11 @@ export class DeviceModel3d {
   reset() {
     const controls = this.controls;
     if (!controls) return;
-    if (this.quantum()) this.camera.position.set(3.0, 4.2, 11.7);
+    if (this.kind() === 'diffusion') this.camera.position.set(2.1, 3.0, 9.5);
+    else if (this.quantum()) this.camera.position.set(3.0, 4.2, 11.7);
     else this.camera.position.set(7.6, 4.9, 10.8);
-    this.camera.position.multiplyScalar(Math.max(1, 0.93 / this.camera.aspect));
+    const fittingAspect = this.kind() === 'diffusion' ? 1.28 : 0.93;
+    this.camera.position.multiplyScalar(Math.max(1, fittingAspect / this.camera.aspect));
     controls.target.set(0, -0.18, 0);
     controls.update();
     this.invalidate();
@@ -214,6 +218,16 @@ export class DeviceModel3d {
       this.invalidate();
       return;
     }
+    if (kind === 'diffusion') {
+      const concentration = result.plots['concentration'];
+      if (!this.diffusionMesh) {
+        this.diffusionMesh = createDiffusionMesh(concentration.x.length);
+        this.scene.add(this.diffusionMesh.group);
+      }
+      this.diffusionMesh.update(concentration, result.plots['initial'], m['spread'], m['remaining']);
+      this.invalidate();
+      return;
+    }
     if (kind === 'pn') this.target = [m['xp'] / m['sectionSpan'], m['xn'] / m['sectionSpan']];
     else if (kind === 'mosfet') this.target = [m['sourceInversion'], m['drainInversion']];
     else if (kind === 'bjt') {
@@ -277,6 +291,11 @@ export class DeviceModel3d {
       this.quantumMesh.dispose();
       this.quantumMesh = undefined;
       this.wave = undefined;
+    }
+    if (this.diffusionMesh) {
+      this.scene.remove(this.diffusionMesh.group);
+      this.diffusionMesh.dispose();
+      this.diffusionMesh = undefined;
     }
   }
 

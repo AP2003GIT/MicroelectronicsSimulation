@@ -187,7 +187,7 @@ final class DeviceModels {
         DoubleUnaryOperator flux = position -> diffusivity * position / variance * concentration.applyAsDouble(position) / 10;
         double fluxLimit = diffusivity * Math.exp(-0.5) / (10 * initialWidth);
         return new Simulation(Map.of("spread", width, "remaining", 100 * remaining, "peak", peak,
-                                     "fluxLimit", fluxLimit),
+                                     "fluxLimit", fluxLimit, "time", time),
             Map.of("concentration", evaluate(x, concentration, 1), "flux", evaluate(x, flux, 1),
                    "initial", evaluate(x, position -> Math.exp(-0.5 * square(position / initialWidth)), 1)),
             time == 0 ? "Initial pulse" : "Diffusion and decay");

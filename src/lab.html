@@ -124,6 +124,8 @@
           <device-section [kind]="device" [result]="reading()" [error]="error()"></device-section>
         } @else if (quantumKind(); as quantum) {
           <quantum-view [kind]="quantum" [result]="reading()" [error]="error()"></quantum-view>
+        } @else if (model().id === 'diffusion') {
+          <diffusion-view [result]="reading()" [error]="error()"></diffusion-view>
         }
         <section class="plot panel" aria-labelledby="plot-heading" [attr.aria-busy]="loading()">
           <header class="panel-header plot-heading">

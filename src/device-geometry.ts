@@ -1,6 +1,7 @@
 export type DeviceKind = 'pn' | 'mosfet' | 'moscap' | 'bjt';
 export type QuantumKind = 'well' | 'tunneling';
-export type SceneKind = DeviceKind | QuantumKind;
+export type SceneKind = DeviceKind | QuantumKind | 'diffusion';
+export const DIFFUSION_WINDOW_UM = 22;
 
 export function isQuantumKind(kind: SceneKind): kind is QuantumKind {
   return kind === 'well' || kind === 'tunneling';
