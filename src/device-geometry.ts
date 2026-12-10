@@ -1,10 +1,11 @@
 export type DeviceKind = 'pn' | 'mosfet' | 'moscap' | 'bjt';
-export type QuantumKind = 'well' | 'tunneling';
-export type SceneKind = DeviceKind | QuantumKind | 'diffusion';
+export type QuantumKind = 'well' | 'tunneling' | 'oscillator';
+export type CircuitKind = 'schottky' | 'photodiode' | 'inverter';
+export type SceneKind = DeviceKind | QuantumKind | CircuitKind | 'diffusion';
 export const DIFFUSION_WINDOW_UM = 22;
 
 export function isQuantumKind(kind: SceneKind): kind is QuantumKind {
-  return kind === 'well' || kind === 'tunneling';
+  return kind === 'well' || kind === 'tunneling' || kind === 'oscillator';
 }
 export const BASE_PROFILE_SAMPLES = 7;
 

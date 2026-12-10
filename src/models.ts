@@ -1,4 +1,7 @@
-export type ModelId = 'pn' | 'mosfet' | 'well' | 'diffusion' | 'tunneling' | 'moscap' | 'bjt';
+import { additionalModels } from './additional-models';
+
+export type ModelId = 'pn' | 'mosfet' | 'well' | 'diffusion' | 'tunneling' | 'moscap' | 'bjt'
+  | 'schottky' | 'photodiode' | 'oscillator' | 'inverter';
 
 export interface Samples {
   x: number[];
@@ -33,7 +36,7 @@ export interface Parameter {
   logarithmic?: boolean;
 }
 
-interface Model {
+export interface Model {
   id: ModelId;
   title: string;
   symbol: string;
@@ -262,6 +265,7 @@ export const models: Model[] = [
     notes: 'This ideal NPN model uses T = 300 K and Iₛ = 10⁻¹⁵ A. Current is signed positive into the collector and base. A negative collector current can occur when both junctions are strongly forward biased. The model omits the Early effect, series resistance and high injection. The schematic uses nominal built-in potentials of 0.90 V and 0.80 V for the base–emitter and base–collector junctions and an ideal linear thin-base excess-carrier profile.',
     source: { title: 'University of Washington · Ebers–Moll model', url: 'https://dunham.ece.uw.edu/ee482/Fall02/BJT.pdf#page=15' },
   },
+  ...additionalModels,
 ];
 
 export function defaults(model: Model): Record<string, number> {

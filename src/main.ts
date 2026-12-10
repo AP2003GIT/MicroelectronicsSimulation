@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DeviceSection } from './device-section';
+import { CircuitView } from './circuit-view';
 import { DiffusionView } from './diffusion-view';
 import { QuantumView } from './quantum-view';
 import { LabChart, type Band, type Marker } from './plot';
@@ -10,7 +11,7 @@ const superscripts: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²',
 
 @Component({
   selector: 'nano-lab',
-  imports: [LabChart, DeviceSection, QuantumView, DiffusionView],
+  imports: [LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView],
   templateUrl: './lab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -29,7 +30,11 @@ class NanoLab {
   });
   readonly quantumKind = computed(() => {
     const id = this.model().id;
-    return id === 'well' || id === 'tunneling' ? id : null;
+    return id === 'well' || id === 'tunneling' || id === 'oscillator' ? id : null;
+  });
+  readonly circuitKind = computed(() => {
+    const id = this.model().id;
+    return id === 'schottky' || id === 'photodiode' || id === 'inverter' ? id : null;
   });
   readonly playing = signal(false);
   readonly view = computed(() => this.model().views.find(view => view.id === this.viewId())!);
@@ -75,6 +80,13 @@ class NanoLab {
     if (this.model().id === 'bjt') {
       const key = this.viewId() === 'bjtOutput' ? 'vce' : 'vbe';
       return { x: this.values()[key], y: result.metrics['collector'] };
+    }
+    if (this.model().id === 'photodiode' && this.viewId() === 'photoCurrent') {
+      return { x: this.values()['bias'], y: result.metrics['current'] };
+    }
+    if (this.model().id === 'inverter') {
+      const key = this.viewId() === 'inverterOutput' ? 'output' : 'current';
+      return { x: result.metrics['input'], y: result.metrics[key] };
     }
     return undefined;
   });

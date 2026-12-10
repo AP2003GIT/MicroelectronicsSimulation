@@ -7,8 +7,9 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createDeviceMesh } from './device-meshes';
+import { circuitSceneValues, createCircuitMesh } from './circuit-meshes';
 import { createDiffusionMesh } from './diffusion-mesh';
-import { baseCarrierProfile, isQuantumKind, type SceneKind } from './device-geometry';
+import { baseCarrierProfile, isQuantumKind, type CircuitKind, type SceneKind } from './device-geometry';
 import { createQuantumMesh } from './quantum-meshes';
 import type { Result, Samples } from './models';
 
@@ -86,7 +87,7 @@ export class DeviceModel3d {
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private renderer?: WebGLRenderer;
   private controls?: OrbitControls;
-  private mesh?: ReturnType<typeof createDeviceMesh>;
+  private mesh?: ReturnType<typeof createDeviceMesh> | ReturnType<typeof createCircuitMesh>;
   private activeKind?: SceneKind;
   private quantumMesh?: ReturnType<typeof createQuantumMesh>;
   private diffusionMesh?: ReturnType<typeof createDiffusionMesh>;
@@ -228,6 +229,10 @@ export class DeviceModel3d {
       this.invalidate();
       return;
     }
+    if (kind === 'schottky' || kind === 'photodiode' || kind === 'inverter') {
+      this.applyCircuit(kind, result);
+      return;
+    }
     if (kind === 'pn') this.target = [m['xp'] / m['sectionSpan'], m['xn'] / m['sectionSpan']];
     else if (kind === 'mosfet') this.target = [m['sourceInversion'], m['drainInversion']];
     else if (kind === 'bjt') {
@@ -236,6 +241,16 @@ export class DeviceModel3d {
     else this.target = [m['depletionWidth'] / m['maxDepletion'], m['oxideNm'], result.regime === 'Depletion' || result.regime === 'Flat band' ? 0 : 1];
     if (!this.mesh) {
       this.mesh = createDeviceMesh(kind);
+      this.scene.add(this.mesh.group);
+      this.displayed = [...this.target];
+    }
+    this.invalidate();
+  }
+
+  private applyCircuit(kind: CircuitKind, result: Result) {
+    this.target = circuitSceneValues(kind, result);
+    if (!this.mesh) {
+      this.mesh = createCircuitMesh(kind);
       this.scene.add(this.mesh.group);
       this.displayed = [...this.target];
     }

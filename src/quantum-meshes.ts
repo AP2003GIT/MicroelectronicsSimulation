@@ -55,14 +55,14 @@ export function createQuantumMesh(kind: QuantumKind, sampleCount: number) {
   });
 
   function update(wave: Samples, width: number, phase: number, density: boolean) {
-    const center = kind === 'well' ? width / 2 : 4;
-    const toWorldX = (x: number) => 0.43 * (x - center);
-    const amplitudeScale = kind === 'well' ? 1.45 : 0.76;
-    const densityScale = kind === 'well' ? 1.5 : 0.39;
+    const center = kind === 'well' ? width / 2 : kind === 'tunneling' ? 4 : 0;
+    const toWorldX = (x: number) => (kind === 'oscillator' ? 0.135 : 0.43) * (x - center);
+    const amplitudeScale = kind === 'tunneling' ? 0.76 : 1.45;
+    const densityScale = kind === 'tunneling' ? 0.39 : 1.5;
     const cosine = Math.cos(phase);
     const sine = Math.sin(phase);
-    const left = toWorldX(0);
-    const right = toWorldX(width);
+    const left = toWorldX(kind === 'oscillator' ? -width / 2 : 0);
+    const right = toWorldX(kind === 'oscillator' ? width / 2 : width);
     walls[0].position.x = left;
     walls[1].position.x = right;
     floor.scale.x = right - left;

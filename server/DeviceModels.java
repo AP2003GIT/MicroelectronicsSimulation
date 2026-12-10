@@ -9,6 +9,7 @@ final class DeviceModels {
     private static final double EPS_0 = 8.8541878128e-12;
     private static final double H = 6.62607015e-34;
     private static final double HBAR = H / (2 * Math.PI);
+    private static final double C = 299792458;
     private static final double M_E = 9.1093837139e-31;
     private static final int SAMPLES = 241;
     private static final double MIN_JUNCTION_BIAS = -5;
@@ -52,6 +53,10 @@ final class DeviceModels {
             case "tunneling" -> tunneling(parameters);
             case "moscap" -> mosCapacitor(parameters);
             case "bjt" -> bjt(parameters);
+            case "schottky" -> schottky(parameters);
+            case "photodiode" -> photodiode(parameters);
+            case "oscillator" -> oscillator(parameters);
+            case "inverter" -> inverter(parameters);
             default -> throw new IllegalArgumentException("Unknown model");
         };
     }
@@ -324,6 +329,113 @@ final class DeviceModels {
 
     private static double relativeDepletionWidth(double builtIn, double bias) {
         return Math.sqrt(Math.max(0, 1 - bias / builtIn));
+    }
+
+    private static Simulation schottky(Map<String, String> p) {
+        double bias = value(p, "bias", -3, 0.2);
+        double barrier = value(p, "barrier", 0.55, 0.85);
+        double doping = Math.pow(10, value(p, "donors", 15, 18)) * 1e6;
+        double thermalVoltage = K * 300 / Q;
+        double eps = 11.7 * EPS_0;
+        double builtIn = barrier - thermalVoltage * Math.log(2.8e25 / doping);
+        double drop = builtIn - bias;
+        double depletion = Math.sqrt(2 * eps * drop / (Q * doping));
+        double maxDepletion = Math.sqrt(2 * eps * (builtIn + 3) / (Q * doping));
+        double[] x = positions(0, 1.15 * maxDepletion);
+        return new Simulation(Map.of(
+                "width", depletion * 1e6, "builtIn", builtIn, "capacitance", eps / depletion * 1e3,
+                "crossSectionRatio", depletion * 1e6 / 2.4),
+            Map.of("field", evaluate(x, point -> Q * doping * Math.max(0, depletion - point) / eps / 1e5, 1e6),
+                   "potential", evaluate(x, point -> drop - Q * doping * square(Math.max(0, depletion - point)) / (2 * eps), 1e6)),
+            bias < 0 ? "Reverse bias" : bias > 0 ? "Forward bias" : "Equilibrium");
+    }
+
+    private static Simulation photodiode(Map<String, String> p) {
+        double power = value(p, "light", 0, 100);
+        double wavelength = value(p, "wavelength", 400, 1050);
+        double length = value(p, "absorption", 0.5, 30);
+        double bias = value(p, "bias", -3, 0.55);
+        double thickness = 12;
+        double efficiency = -Math.expm1(-thickness / length);
+        double responsivity = Q * wavelength * 1e-9 * efficiency / (H * C);
+        double photocurrent = responsivity * power;
+        DoubleUnaryOperator diode = v -> 0.00001 * Math.expm1(v / (1.5 * K * 300 / Q)) - photocurrent;
+        return new Simulation(Map.of(
+                "current", diode.applyAsDouble(bias), "efficiency", 100 * efficiency,
+                "responsivity", responsivity, "power", power, "wavelength", wavelength,
+                "absorptionRatio", thickness / length, "absorbed", power * efficiency),
+            Map.of("photoCurrent", evaluate(positions(-3, 0.55), diode, 1),
+                   "opticalPower", evaluate(positions(0, thickness), x -> power * Math.exp(-x / length), 1)),
+            power == 0 ? "Dark" : "Illuminated");
+    }
+
+    private static Simulation oscillator(Map<String, String> p) {
+        double spacing = value(p, "spacing", 20, 120);
+        double mass = value(p, "mass", 0.1, 1);
+        double state = value(p, "state", 0, 5);
+        if (state != Math.rint(state)) throw new IllegalArgumentException("Choose an integer state from 0 to 5.");
+        int n = (int) state;
+        double length = HBAR / Math.sqrt(mass * M_E * spacing * 1e-3 * Q) * 1e9;
+        double turningPoint = Math.sqrt(2 * n + 1) * length;
+        DoubleUnaryOperator psi = x -> oscillatorWave(n, length, x);
+        double[] x = positions(-5.4 * length, 5.4 * length);
+        return new Simulation(Map.of(
+                "energy", (n + 0.5) * spacing, "length", length, "nodes", state, "regionWidth", 2 * turningPoint),
+            Map.of("wave", evaluate(x, psi, 1), "density", evaluate(x, point -> square(psi.applyAsDouble(point)), 1)),
+            "State n = " + n);
+    }
+
+    private static double oscillatorWave(int n, double length, double x) {
+        double u = x / length;
+        double previous = Math.exp(-0.5 * square(u)) / (Math.pow(Math.PI, 0.25) * Math.sqrt(length));
+        if (n == 0) return previous;
+        double current = Math.sqrt(2) * u * previous;
+        for (int index = 1; index < n; index++) {
+            double next = Math.sqrt(2.0 / (index + 1)) * u * current
+                - Math.sqrt((double) index / (index + 1)) * previous;
+            previous = current;
+            current = next;
+        }
+        return current;
+    }
+
+    private static Simulation inverter(Map<String, String> p) {
+        double level = value(p, "level", 0, 100);
+        double supply = value(p, "supply", 1.5, 5);
+        double threshold = value(p, "threshold", 0.25, 0.7);
+        double ratio = value(p, "ratio", 0.4, 2.5);
+        double input = level * supply / 100;
+        double output = inverterOutput(input, supply, threshold, ratio);
+        double nOverdrive = Math.max(0, input - threshold);
+        double pOverdrive = Math.max(0, supply - input - threshold);
+        double current = 1e3 * inverterDrain(input, output, threshold, 100e-6);
+        double[] inputs = positions(0, supply);
+        return new Simulation(Map.of(
+                "input", input, "output", output, "current", current, "outputRatio", output / supply,
+                "nStrength", nOverdrive / supply, "pStrength", pOverdrive / supply),
+            Map.of("inverterOutput", evaluate(inputs, v -> inverterOutput(v, supply, threshold, ratio), 1),
+                   "inverterSupply", evaluate(inputs, v -> 1e3 * inverterDrain(v,
+                       inverterOutput(v, supply, threshold, ratio), threshold, 100e-6), 1)),
+            nOverdrive == 0 ? "Pull-up on" : pOverdrive == 0 ? "Pull-down on" : "Both on");
+    }
+
+    private static double inverterOutput(double input, double supply, double threshold, double ratio) {
+        if (input <= threshold) return supply;
+        if (supply - input <= threshold) return 0;
+        double low = 0;
+        double high = supply;
+        for (int i = 0; i < 42; i++) {
+            double middle = (low + high) / 2;
+            double nCurrent = inverterDrain(input, middle, threshold, 100e-6);
+            double pCurrent = inverterDrain(supply - input, supply - middle, threshold, ratio * 100e-6);
+            if (nCurrent > pCurrent) high = middle;
+            else low = middle;
+        }
+        return (low + high) / 2;
+    }
+
+    private static double inverterDrain(double gate, double drain, double threshold, double beta) {
+        return drainCurrent(gate, drain, threshold, beta) * (1 + 0.06 * drain);
     }
 
     private static double collectorCurrent(double vbe, double vce, double betaR, double thermalVoltage, double is) {
