@@ -1,79 +1,99 @@
-<a class="skip" href="#workspace">Skip to simulation</a>
+<a class="skip" href="#workspace">{{ 'Skip to workspace' | tr }}</a>
 <aside class="sidebar">
   <div class="brand">
     <div class="chip" aria-hidden="true"><span></span></div>
-    <div><div class="brand-name">NanoLab</div><div class="brand-note">Microelectronics lab</div></div>
+    <div><div class="brand-name">NanoLab</div><div class="brand-note">{{ 'Microelectronics lab' | tr }}</div></div>
   </div>
-  <input #sidebarSearch class="experiment-search" type="search" aria-label="Find an experiment" placeholder="Find an experiment"
+  <input #sidebarSearch class="experiment-search" type="search" [attr.aria-label]="'Find an experiment' | tr" [placeholder]="'Find an experiment' | tr"
     [value]="experimentQuery()" (input)="experimentQuery.set(sidebarSearch.value)">
-  <nav aria-label="Experiments">
-    <p class="nav-label">Experiments</p>
+  <nav [attr.aria-label]="'Experiments' | tr">
+    <p class="nav-label">{{ 'Experiments' | tr }}</p>
     @for (entry of visibleModels(); track entry.id) {
-      <button class="experiment" type="button" [attr.aria-current]="model().id === entry.id ? 'page' : null"
+      <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && model().id === entry.id ? 'page' : null"
         (click)="select(entry.id)">
         <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
-        <span>{{ entry.title }}</span>
+        <span>{{ entry.title | tr }}</span>
       </button>
-    } @empty { <p class="empty-experiments">No matching experiments.</p> }
+    } @empty { <p class="empty-experiments">{{ 'No matching experiments.' | tr }}</p> }
   </nav>
 </aside>
 
 <header class="mobile-header">
   <div class="brand">
     <div class="chip" aria-hidden="true"><span></span></div>
-    <span class="brand-name">NanoLab</span>
+    @if (i18n.desktop) { <span class="brand-name">NanoLab</span> }
   </div>
-  <button class="menu-button" type="button" aria-haspopup="dialog" (click)="experimentMenu.showModal()">
-    <span class="menu-icon" aria-hidden="true"></span> Experiments
-  </button>
+  <div class="mobile-actions">
+    <button class="menu-button" type="button" aria-haspopup="dialog" (click)="experimentMenu.showModal()">
+      <span class="menu-icon" aria-hidden="true"></span> {{ 'Experiments' | tr }}
+    </button>
+  </div>
 </header>
 <dialog #experimentMenu class="experiment-menu" aria-labelledby="menu-heading"
   (click)="$event.target === experimentMenu && experimentMenu.close()">
   <div class="menu-body">
     <div class="panel-header">
-      <h2 id="menu-heading">Experiments</h2>
-      <button class="quiet-button" type="button" (click)="experimentMenu.close()">Close</button>
+      <h2 id="menu-heading">{{ 'Experiments' | tr }}</h2>
+      <button class="quiet-button" type="button" (click)="experimentMenu.close()">{{ 'Close' | tr }}</button>
     </div>
-    <input #menuSearch class="experiment-search" type="search" aria-label="Find an experiment" placeholder="Find an experiment"
+    <input #menuSearch class="experiment-search" type="search" [attr.aria-label]="'Find an experiment' | tr" [placeholder]="'Find an experiment' | tr"
       [value]="experimentQuery()" (input)="experimentQuery.set(menuSearch.value)">
-    <nav aria-label="Experiments">
+    <nav [attr.aria-label]="'Experiments' | tr">
       @for (entry of visibleModels(); track entry.id) {
-        <button class="experiment" type="button" [attr.aria-current]="model().id === entry.id ? 'page' : null"
+        <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && model().id === entry.id ? 'page' : null"
           (click)="select(entry.id); experimentMenu.close()">
           <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
-          <span>{{ entry.title }}</span>
+          <span>{{ entry.title | tr }}</span>
         </button>
-      } @empty { <p class="empty-experiments">No matching experiments.</p> }
+      } @empty { <p class="empty-experiments">{{ 'No matching experiments.' | tr }}</p> }
     </nav>
   </div>
 </dialog>
 
 <main id="workspace">
+  @if (!i18n.desktop) {
+    <nav class="app-tools" aria-label="NanoLab">
+      <button class="menu-button brand-name" type="button" [attr.aria-current]="!notebookOpen() ? 'page' : null"
+        (click)="closeNotebook()">NanoLab</button>
+      <button class="menu-button" type="button" [attr.aria-current]="notebookOpen() ? 'page' : null"
+        (click)="openNotebook()">{{ 'Notebook' | tr }}</button>
+      <label class="language-control">
+        <span>{{ 'Language' | tr }}</span>
+        <select #language [value]="i18n.locale()" (change)="i18n.select(language.value)">
+          @for (choice of languages; track choice.id) {
+            <option [value]="choice.id" [attr.lang]="choice.id">{{ choice.name }}</option>
+          }
+        </select>
+      </label>
+    </nav>
+  }
+  @if (notebookVisited()) { <nano-notebook [hidden]="!notebookOpen()"></nano-notebook> }
+  @if (!notebookOpen()) {
   <header class="masthead">
-    <span class="breadcrumb">Experiments <span aria-hidden="true">/</span> <strong>{{ model().title }}</strong></span>
+    <span class="breadcrumb">{{ 'Experiments' | tr }} <span aria-hidden="true">/</span> <strong>{{ model().title | tr }}</strong></span>
     @if (error()) {
-      <span class="status status-error">Simulation unavailable</span>
+      <span class="status status-error">{{ 'Simulation unavailable' | tr }}</span>
     } @else if (loading()) {
-      <span class="status">Calculating</span>
+      <span class="status">{{ 'Calculating' | tr }}</span>
     } @else {
-      <span class="status"><span class="status-dot" aria-hidden="true"></span> Java solver connected</span>
+      <span class="status"><span class="status-dot" aria-hidden="true"></span> {{ 'Java solver connected' | tr }}</span>
     }
   </header>
 
   <div class="workspace">
     <header class="workspace-title">
       <div>
-        <p class="eyebrow">{{ model().category }}</p>
-        <h1>{{ model().title }}</h1>
-        <p class="description">{{ model().description }}</p>
+        <p class="eyebrow">{{ model().category | tr }}</p>
+        <h1>{{ model().title | tr }}</h1>
+        <p class="description">{{ i18n.modelText('overview', model().id, model().description) }}</p>
       </div>
-      <span class="model-tag">{{ model().approximation }}</span>
+      <span class="model-tag">{{ model().approximation | tr }}</span>
     </header>
 
-    <section class="metric-row" aria-label="Simulation results" [attr.aria-busy]="loading()">
+    <section class="metric-row" [attr.aria-label]="'Simulation results' | tr" [attr.aria-busy]="loading()">
       @for (metric of model().metrics; track metric.key) {
         <article class="metric panel">
-          <h2>{{ metric.name }}</h2>
+          <h2>{{ metric.name | tr }}</h2>
           <p>{{ format(reading()?.metrics?.[metric.key]) }} <span>{{ metric.unit }}</span></p>
         </article>
       }
@@ -82,18 +102,18 @@
     <div class="bench">
       <section class="parameters panel" aria-labelledby="parameters">
         <header class="panel-header">
-          <h2 id="parameters">Parameters</h2>
-          <button type="button" class="quiet-button" (click)="reset()"><span aria-hidden="true">↺</span> Reset</button>
+          <h2 id="parameters">{{ 'Parameters' | tr }}</h2>
+          <button type="button" class="quiet-button" (click)="reset()"><span aria-hidden="true">↺</span> {{ 'Reset' | tr }}</button>
         </header>
-        <div class="playback" role="group" [attr.aria-label]="model().playback.label">
+        <div class="playback" role="group" [attr.aria-label]="model().playback.label | tr">
           <div class="playback-label">
-            <strong>{{ model().playback.label }}</strong>
+            <strong>{{ model().playback.label | tr }}</strong>
             <span>{{ parameterText(sweep().parameter, values()[sweep().parameter.key]) }}</span>
           </div>
           <div class="playback-actions">
-            <button type="button" class="quiet-button" (click)="rewind()" [disabled]="loading()">Rewind</button>
+            <button type="button" class="quiet-button" (click)="rewind()" [disabled]="loading()">{{ 'Rewind' | tr }}</button>
             <button type="button" class="play-button" (click)="togglePlayback()" [disabled]="loading() || !!error()">
-              {{ playing() ? 'Pause' : 'Play' }}
+              {{ playing() ? 'Pause' : 'Play' | tr }}
             </button>
           </div>
         </div>
@@ -101,7 +121,7 @@
           @for (parameter of model().parameters; track parameter.key) {
             <div class="parameter">
               <div class="parameter-title">
-                <label [for]="parameter.key">{{ parameter.name }}</label>
+                <label [for]="parameter.key">{{ parameter.name | tr }}</label>
                 <output [attr.for]="parameter.key" aria-live="off">{{ parameterText(parameter, values()[parameter.key]) }}</output>
               </div>
               <input type="range" [id]="parameter.key" [min]="parameter.min" [max]="parameter.max" [step]="parameter.step"
@@ -113,11 +133,11 @@
             </div>
           }
         </div>
-        <div class="presets" aria-label="Presets">
-          <h3>Presets</h3>
+        <div class="presets" [attr.aria-label]="'Presets' | tr">
+          <h3>{{ 'Presets' | tr }}</h3>
           <div class="preset-list">
             @for (preset of model().presets; track preset.label) {
-              <button class="preset" type="button" (click)="applyPreset(preset.values)">{{ preset.label }}</button>
+              <button class="preset" type="button" (click)="applyPreset(preset.values)">{{ preset.label | tr }}</button>
             }
           </div>
         </div>
@@ -136,70 +156,97 @@
         <section class="plot panel" aria-labelledby="plot-heading" [attr.aria-busy]="loading()">
           <header class="panel-header plot-heading">
             <div>
-              <p class="eyebrow">Simulation plot</p>
-              <h2 id="plot-heading">{{ view().title }}</h2>
+              <p class="eyebrow">{{ 'Simulation plot' | tr }}</p>
+              <h2 id="plot-heading">{{ i18n.plotTitle(view()) }}</h2>
             </div>
             <button class="csv-button" type="button" (click)="download()" [disabled]="loading() || !samples()">
-              <span class="download-icon" aria-hidden="true"></span> Download CSV
+              <span class="download-icon" aria-hidden="true"></span> {{ 'Download CSV' | tr }}
             </button>
           </header>
           <div class="plot-options">
-            <div class="view-group" role="group" aria-label="Plot quantity">
+            <div class="view-group" role="group" [attr.aria-label]="'Plot quantity' | tr">
               @for (plot of model().views; track plot.id) {
-                <button type="button" [attr.aria-pressed]="viewId() === plot.id" (click)="viewId.set(plot.id)">{{ plot.label }}</button>
+                <button type="button" [attr.aria-pressed]="viewId() === plot.id" (click)="viewId.set(plot.id)">{{ plot.label | tr }}</button>
               }
             </div>
             @if (reading(); as result) {
-              <span class="regime">{{ result.regime }}</span>
+              <span class="regime">{{ result.regime | tr }}</span>
             }
           </div>
 
           @if (samples(); as data) {
+            <div class="plot-tools" role="group" [attr.aria-label]="'Compare and measure runs' | tr">
+              <button type="button" class="csv-button" (click)="pinRun()" [disabled]="loading()">
+                {{ pinnedRun() ? 'Replace pinned run' : 'Pin current run' | tr }}
+              </button>
+              @if (pinnedRun()) {
+                <button type="button" class="quiet-button" (click)="clearPinnedRun()">{{ 'Clear pinned run' | tr }}</button>
+              }
+              <button type="button" class="csv-button plot-toggle" [attr.aria-pressed]="measuring()"
+                (click)="measuring.set(!measuring())">{{ 'Plot cursors' | tr }}</button>
+            </div>
+            @if (pinnedRun(); as pinned) {
+              <details class="pinned-settings">
+                <summary>{{ 'Pinned settings' | tr }}</summary>
+                <table [attr.aria-label]="'Pinned and current parameter settings' | tr">
+                  <thead><tr><th scope="col">{{ 'Parameter' | tr }}</th><th scope="col">{{ 'Pinned' | tr }}</th><th scope="col">{{ (i18n.locale() === 'en' ? 'Current' : 'Current settings') | tr }}</th></tr></thead>
+                  <tbody>
+                    @for (parameter of model().parameters; track parameter.key) {
+                      <tr [class.changed]="pinned.values[parameter.key] !== values()[parameter.key]">
+                        <th scope="row">{{ parameter.name | tr }}</th>
+                        <td>{{ parameterText(parameter, pinned.values[parameter.key]) }}</td>
+                        <td>{{ parameterText(parameter, values()[parameter.key]) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </details>
+            }
             <lab-chart [view]="view()" [samples]="data" [band]="band()" [marker]="marker()"
-              [reference]="reference()" [yRange]="fluxRange()"></lab-chart>
+              [reference]="reference()" [pinned]="pinnedSamples()" [measuring]="measuring()" [yRange]="fluxRange()"></lab-chart>
             @if (reading(); as result) {
               @if (model().id === 'pn') {
-                <div class="plot-key" aria-label="Depletion region breakdown">
-                  <span><i class="swatch depletion-swatch"></i> Depletion region</span>
-                  <span>p-side <strong>{{ format(result.metrics['xp']) }} µm</strong></span>
-                  <span>n-side <strong>{{ format(result.metrics['xn']) }} µm</strong></span>
+                <div class="plot-key" [attr.aria-label]="'Depletion region breakdown' | tr">
+                  <span><i class="swatch depletion-swatch"></i> {{ 'Depletion region' | tr }}</span>
+                  <span>{{ 'p-side' | tr }} <strong>{{ format(result.metrics['xp']) }} µm</strong></span>
+                  <span>{{ 'n-side' | tr }} <strong>{{ format(result.metrics['xn']) }} µm</strong></span>
                 </div>
               } @else if (model().id === 'mosfet') {
                 <div class="plot-key">
-                  <span><i class="swatch marker-swatch"></i> Operating point</span>
+                  <span><i class="swatch marker-swatch"></i> {{ 'Operating point' | tr }}</span>
                   <span>Vɢₛ <strong>{{ format(values()['vgs']) }} V</strong></span>
                   <span>Vᴅₛ <strong>{{ format(values()['vds']) }} V</strong></span>
                 </div>
               } @else if (model().id === 'well') {
                 <div class="plot-key">
-                  <span><i class="swatch depletion-swatch"></i> Well boundaries</span>
+                  <span><i class="swatch depletion-swatch"></i> {{ 'Well boundaries' | tr }}</span>
                   <span>x = <strong>0 nm</strong></span>
                   <span>x = <strong>{{ format(values()['width']) }} nm</strong></span>
                 </div>
               } @else if (model().id === 'tunneling') {
                 <div class="plot-key">
                   @if (viewId() === 'scattering') {
-                    <span><i class="swatch depletion-swatch"></i> Barrier region</span>
+                    <span><i class="swatch depletion-swatch"></i> {{ 'Barrier region' | tr }}</span>
                     <span>L = <strong>{{ format(values()['barrierWidth']) }} nm</strong></span>
                   } @else {
-                    <span><i class="swatch marker-swatch"></i> Selected energy</span>
+                    <span><i class="swatch marker-swatch"></i> {{ 'Selected energy' | tr }}</span>
                   }
-                  <span>Barrier height <strong>{{ format(values()['height']) }} eV</strong></span>
+                  <span>{{ 'Barrier height' | tr }} <strong>{{ format(values()['height']) }} eV</strong></span>
                 </div>
               } @else if (viewId() === 'concentration') {
                 <div class="plot-key">
-                  <span><i class="swatch reference-swatch"></i> Initial pulse</span>
-                  <span><i class="swatch current-swatch"></i> Current pulse</span>
+                  <span><i class="swatch reference-swatch"></i> {{ 'Initial pulse' | tr }}</span>
+                  <span><i class="swatch current-swatch"></i> {{ 'Current pulse' | tr }}</span>
                 </div>
               }
             }
           } @else {
             <div class="plot-placeholder">
               @if (error()) {
-                <p role="alert">{{ error() }}</p>
-                <button class="csv-button" type="button" (click)="retry()">Retry</button>
+                <p role="alert">{{ error() | tr }}</p>
+                <button class="csv-button" type="button" (click)="retry()">{{ 'Retry' | tr }}</button>
               } @else {
-                <p>Calculating the model…</p>
+                <p>{{ 'Calculating the model…' | tr }}</p>
               }
             </div>
           }
@@ -209,17 +256,21 @@
 
     <section class="lesson">
       <div class="prompt panel">
-        <h2>Try an experiment</h2>
-        <p>{{ model().exercise }}</p>
+        <h2>{{ 'Try an experiment' | tr }}</h2>
+        <p>{{ i18n.modelText('exercise', model().id, model().exercise) }}</p>
       </div>
       <details class="panel notes">
-        <summary>Model equations and assumptions</summary>
+        <summary>{{ 'Model equations and assumptions' | tr }}</summary>
         <div class="notes-body">
           <p class="equation">{{ model().equation }}</p>
-          <p>{{ model().notes }}</p>
+          @if (i18n.locale() !== 'en') {
+            <p><strong>{{ 'Detailed model notes (English)' | tr }}</strong></p>
+          }
+          <p lang="en">{{ model().notes }}</p>
           <a [href]="model().source.url" target="_blank" rel="noopener noreferrer">{{ model().source.title }}</a>
         </div>
       </details>
     </section>
   </div>
+  }
 </main>

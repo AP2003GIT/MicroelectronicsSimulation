@@ -1,3 +1,4 @@
+import { TrPipe } from './i18n';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, effect,
   inject, input, signal, viewChild,
@@ -16,19 +17,20 @@ import { createQuantumMesh } from './quantum-meshes';
 import type { Result, Samples } from './models';
 
 @Component({
+  imports: [TrPipe],
   selector: 'device-model-3d',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (quantum() && !unavailable()) {
       <div class="quantum-controls">
-        <div class="view-group" role="group" aria-label="3D quantum quantity">
-          <button type="button" [attr.aria-pressed]="!density()" (click)="setDensity(false)">Wavefunction</button>
-          <button type="button" [attr.aria-pressed]="density()" (click)="setDensity(true)">Probability density</button>
+        <div class="view-group" role="group" [attr.aria-label]="'3D quantum quantity' | tr">
+          <button type="button" [attr.aria-pressed]="!density()" (click)="setDensity(false)">{{ 'Wavefunction' | tr }}</button>
+          <button type="button" [attr.aria-pressed]="density()" (click)="setDensity(true)">{{ 'Probability density' | tr }}</button>
         </div>
         @if (!density()) {
-          <div class="model-actions" role="group" aria-label="Wavefunction phase">
-            <button type="button" class="quiet-button" (click)="togglePhase()">{{ phasePlaying() ? 'Pause phase' : 'Play phase' }}</button>
-            <button type="button" class="quiet-button" (click)="resetPhase()">Reset phase</button>
+          <div class="model-actions" role="group" [attr.aria-label]="'Wavefunction phase' | tr">
+            <button type="button" class="quiet-button" (click)="togglePhase()">{{ phasePlaying() ? 'Pause phase' : 'Play phase' | tr }}</button>
+            <button type="button" class="quiet-button" (click)="resetPhase()">{{ 'Reset phase' | tr }}</button>
           </div>
         }
       </div>
@@ -36,27 +38,27 @@ import type { Result, Samples } from './models';
     <div class="model-surface" #surface>
       <canvas #canvas [attr.aria-label]="description() + (quantum() ? (density() ? '. Probability density' : '. Complex wavefunction') : '')" role="img"></canvas>
       @if (unavailable()) {
-        <p class="model-placeholder" role="status">3D rendering is unavailable. {{ hasCrossSection() ? 'Select Cross-section for the 2D view.' : 'The 2D plots are available below.' }}</p>
+        <p class="model-placeholder" role="status">{{ '3D rendering is unavailable.' | tr }} {{ hasCrossSection() ? 'Select Cross-section for the 2D view.' : 'The 2D plots are available below.' | tr }}</p>
       }
     </div>
     @if (!unavailable()) {
       @if (quantum()) {
         <div class="wave-axes">
-          <strong>{{ density() ? 'Height: |ψ|²' : 'Height: Re ψ · Depth: Im ψ' }}</strong>
-          <span>{{ density() ? 'Density stays fixed under a global phase rotation.' : 'Phase playback uses a fixed display speed.' }}</span>
+          <strong>{{ density() ? 'Height: |ψ|²' : 'Height: Re ψ · Depth: Im ψ' | tr }}</strong>
+          <span>{{ density() ? 'Density stays fixed under a global phase rotation.' : 'Phase playback uses a fixed display speed.' | tr }}</span>
         </div>
       }
       <div class="model-controls">
-        <p>Drag to orbit. Scroll or pinch to zoom.</p>
+        <p>{{ 'Drag to orbit. Scroll or pinch to zoom.' | tr }}</p>
         @if (animated()) {
-          <button type="button" class="quiet-button" (click)="toggleMotion()">{{ motionPlaying() ? 'Pause motion' : 'Play motion' }}</button>
+          <button type="button" class="quiet-button" (click)="toggleMotion()">{{ motionPlaying() ? 'Pause motion' : 'Play motion' | tr }}</button>
         }
-        <div class="model-actions" aria-label="3D camera controls" role="group">
-          <button type="button" class="quiet-button" (click)="rotate(-1)">Rotate left</button>
-          <button type="button" class="quiet-button" (click)="rotate(1)">Rotate right</button>
-          <button type="button" class="quiet-button" aria-label="Zoom out" (click)="zoom(1.2)">−</button>
-          <button type="button" class="quiet-button" aria-label="Zoom in" (click)="zoom(0.83)">+</button>
-          <button type="button" class="quiet-button" (click)="reset()">Reset view</button>
+        <div class="model-actions" [attr.aria-label]="'3D camera controls' | tr" role="group">
+          <button type="button" class="quiet-button" (click)="rotate(-1)">{{ 'Rotate left' | tr }}</button>
+          <button type="button" class="quiet-button" (click)="rotate(1)">{{ 'Rotate right' | tr }}</button>
+          <button type="button" class="quiet-button" [attr.aria-label]="'Zoom out' | tr" (click)="zoom(1.2)">−</button>
+          <button type="button" class="quiet-button" [attr.aria-label]="'Zoom in' | tr" (click)="zoom(0.83)">+</button>
+          <button type="button" class="quiet-button" (click)="reset()">{{ 'Reset view' | tr }}</button>
         </div>
       </div>
     }

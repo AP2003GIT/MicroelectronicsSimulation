@@ -1,0 +1,78 @@
+@if (pinned()) {
+  <div class="run-legend" [attr.aria-label]="'Plot legend' | tr">
+    <span><i class="live-trace" aria-hidden="true"></i> {{ 'Live run' | tr }}</span>
+    <span><i class="pinned-trace" aria-hidden="true"></i> {{ 'Pinned run' | tr }}</span>
+  </div>
+}
+
+<div class="chart-frame">
+  <div class="chart-axis-label">
+    <span>{{ view().y | tr }}</span>
+    @if (!measuring()) {
+      @if (cursor(); as point) {
+        <span class="chart-reading">{{ view().x | tr }} {{ number(point.x) }} · {{ view().y | tr }} {{ number(point.y) }}</span>
+      }
+    }
+  </div>
+  <canvas #canvas [attr.tabindex]="measuring() ? null : 0" role="img" [class.measuring]="measuring()"
+    [attr.aria-label]="i18n.plotTitle(view()) + '. ' + i18n.t(measuring() ? 'Cursor controls below the plot.' : 'Use left and right arrow keys to inspect points.')"
+    (pointerdown)="startDrag($event)" (pointermove)="inspect($event)" (lostpointercapture)="stopDrag($event)"
+    (pointerleave)="release()" (blur)="release()" (keydown)="navigate($event)">
+  </canvas>
+  <div class="chart-x-label">{{ view().x | tr }}</div>
+  <span class="sr-only" aria-live="polite">{{ keyboardReading() }}</span>
+</div>
+
+@if (measurements(); as reading) {
+  <section class="cursor-panel" [attr.aria-label]="'Plot cursor measurements' | tr">
+    <p class="cursor-hint">{{ 'Drag A or B on the plot, or use the sliders.' | tr }}</p>
+    <div class="cursor-controls">
+      @for (point of reading.points; track point.id) {
+        <div class="cursor-control" [style.--cursor-color]="point.color">
+          <label>
+            <span class="cursor-coordinate">
+              <strong>{{ 'Cursor' | tr }} {{ point.id }}</strong>
+              <span>{{ format(point.x) }}</span>
+            </span>
+            <input type="range" [min]="domain()[0]" [max]="domain()[1]" step="any" [value]="point.x"
+              [attr.aria-label]="'Cursor {id} on {axis}' | tr: { id: point.id, axis: i18n.t(view().x) }"
+              [attr.aria-valuetext]="format(point.x) + '. ' + i18n.t('Live') + ' ' + format(point.live) + (pinned() ? '. ' + i18n.t('Pinned') + ' ' + format(point.pinned) : '')"
+              (input)="setCursor(point.id, $event)">
+          </label>
+          <div class="cursor-values">
+            <span>{{ 'Live' | tr }} <strong [attr.data-live-cursor]="point.id">{{ format(point.live) }}</strong></span>
+            @if (pinned()) {
+              <span>{{ 'Pinned' | tr }} <strong [attr.data-pinned-cursor]="point.id">{{ format(point.pinned) }}</strong></span>
+              <span>{{ 'Live − pinned' | tr }} <strong>{{ format(point.delta) }}</strong></span>
+            }
+          </div>
+        </div>
+      }
+    </div>
+    <table class="cursor-deltas" [attr.aria-label]="'Change from cursor A to B' | tr">
+      <thead>
+        <tr>
+          <th scope="col">B − A</th>
+          <th scope="col">{{ 'Live run' | tr }}</th>
+          @if (pinned()) { <th scope="col">{{ 'Pinned run' | tr }}</th> }
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Δx</th>
+          <td [attr.colspan]="pinned() ? 2 : 1">{{ format(reading.dx) }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Δy</th>
+          <td>{{ format(reading.live?.dy) }}</td>
+          @if (pinned()) { <td>{{ format(reading.pinned?.dy) }}</td> }
+        </tr>
+        <tr>
+          <th scope="row">{{ 'Slope (Δy / Δx)' | tr }}</th>
+          <td>{{ format(reading.live?.slope) }}</td>
+          @if (pinned()) { <td>{{ format(reading.pinned?.slope) }}</td> }
+        </tr>
+      </tbody>
+    </table>
+  </section>
+}

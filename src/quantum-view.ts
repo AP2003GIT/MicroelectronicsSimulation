@@ -1,3 +1,4 @@
+import { TrPipe } from './i18n';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { DeviceModel3d } from './device-model-3d';
 import type { QuantumKind } from './device-geometry';
@@ -5,29 +6,29 @@ import { formatNumber, type Result } from './models';
 
 @Component({
   selector: 'quantum-view',
-  imports: [DeviceModel3d],
+  imports: [TrPipe, DeviceModel3d],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="panel quantum-panel" aria-labelledby="quantum-view-heading">
       <header class="panel-header">
-        <h2 id="quantum-view-heading">3D wavefunction</h2>
+        <h2 id="quantum-view-heading">{{ '3D wavefunction' | tr }}</h2>
         @if (result(); as data) {
-          <span class="regime">{{ data.regime }}</span>
+          <span class="regime">{{ data.regime | tr }}</span>
         }
       </header>
       @if (result(); as data) {
         @defer (on immediate) {
           <device-model-3d [kind]="kind()" [result]="data" [description]="description()"></device-model-3d>
         } @placeholder {
-          <p class="quantum-empty">Loading the 3D view…</p>
+          <p class="quantum-empty">{{ 'Loading the 3D view…' | tr }}</p>
         }
         <div class="quantum-key">
-          <span><i aria-hidden="true"></i> {{ feature() }} <strong>{{ region(data.metrics['regionWidth']) }}</strong></span>
-          <span>Horizontal axis: position x</span>
+          <span><i aria-hidden="true"></i> {{ feature() | tr }} <strong>{{ region(data.metrics['regionWidth']) }}</strong></span>
+          <span>{{ 'Horizontal axis: position x' | tr }}</span>
         </div>
-        <p class="quantum-note">{{ note() }}</p>
+        <p class="quantum-note">{{ note() | tr }}</p>
       } @else {
-        <p class="quantum-empty">{{ error() || 'Calculating the wavefunction…' }}</p>
+        <p class="quantum-empty">{{ error() || 'Calculating the wavefunction…' | tr }}</p>
       }
     </section>
   `,

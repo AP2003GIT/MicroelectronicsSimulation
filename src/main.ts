@@ -1,26 +1,38 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DeviceSection } from './device-section';
 import { CircuitView } from './circuit-view';
 import { isCircuitKind } from './device-geometry';
+import { I18n, languages, TrPipe } from './i18n';
 import { DiffusionView } from './diffusion-view';
+import { Notebook } from './notebook';
 import { QuantumView } from './quantum-view';
 import { LabChart, type Band, type Marker } from './plot';
 import { defaults, formatNumber, models, type ModelId, type Parameter, type Result } from './models';
 
 const superscripts: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
 
+interface PinnedRun {
+  values: Readonly<Record<string, number>>;
+  result: Result;
+}
+
 @Component({
   selector: 'nano-lab',
-  imports: [LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView],
+  imports: [LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, TrPipe],
   templateUrl: './lab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class NanoLab {
+  readonly i18n = inject(I18n);
+  readonly languages = languages;
   readonly experimentQuery = signal('');
+  readonly notebookOpen = signal(false);
+  readonly notebookVisited = signal(false);
   readonly visibleModels = computed(() => {
     const query = this.experimentQuery().trim().toLowerCase();
-    return models.filter(model => (model.title + ' ' + model.category).toLowerCase().includes(query));
+    return models.filter(model => [model.title, model.category, this.i18n.t(model.title), this.i18n.t(model.category)]
+      .join(' ').toLowerCase().includes(query));
   });
   readonly model = signal(models[0]);
   readonly values = signal(defaults(models[0]));
@@ -28,6 +40,9 @@ class NanoLab {
   readonly reading = signal<Result | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
+  readonly measuring = signal(false);
+  private readonly pinnedRuns = signal<ReadonlyMap<ModelId, PinnedRun>>(new Map());
+  readonly pinnedRun = computed(() => this.pinnedRuns().get(this.model().id));
   readonly format = formatNumber;
   readonly sectionKind = computed(() => {
     const id = this.model().id;
@@ -44,6 +59,7 @@ class NanoLab {
   readonly playing = signal(false);
   readonly view = computed(() => this.model().views.find(view => view.id === this.viewId())!);
   readonly samples = computed(() => this.reading()?.plots[this.viewId()]);
+  readonly pinnedSamples = computed(() => this.pinnedRun()?.result.plots[this.viewId()]);
   readonly sweep = computed(() => {
     const model = this.model();
     const parameter = model.parameters.find(parameter => parameter.key === model.playback.key)!;
@@ -63,7 +79,7 @@ class NanoLab {
   });
   readonly reference = computed(() => this.viewId() === 'concentration' ? this.reading()?.plots['initial'] : undefined);
   readonly fluxRange = computed<readonly [number, number] | undefined>(() => {
-    const limit = this.reading()?.metrics['fluxLimit'];
+    const limit = Math.max(this.reading()?.metrics['fluxLimit'] ?? 0, this.pinnedRun()?.result.metrics['fluxLimit'] ?? 0);
     return this.viewId() === 'flux' && limit ? [-limit, limit] : undefined;
   });
   readonly marker = computed<Marker | undefined>(() => {
@@ -110,10 +126,12 @@ class NanoLab {
   private playbackId = 0;
 
   constructor() {
+    this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.closeNotebook());
     this.schedule(0);
   }
 
   select(id: ModelId) {
+    this.closeNotebook();
     if (id === this.model().id) return;
     const next = models.find(model => model.id === id)!;
     this.saved.set(this.model().id, this.values());
@@ -122,6 +140,20 @@ class NanoLab {
     this.viewId.set(next.views[0].id);
     this.reading.set(null);
     this.schedule(0);
+  }
+
+  openNotebook() {
+    if (this.notebookOpen()) return;
+    this.pause();
+    this.notebookVisited.set(true);
+    this.notebookOpen.set(true);
+    window.scrollTo(0, 0);
+  }
+
+  closeNotebook() {
+    if (!this.notebookOpen()) return;
+    this.notebookOpen.set(false);
+    window.scrollTo(0, 0);
   }
 
   reset() {
@@ -143,6 +175,20 @@ class NanoLab {
 
   retry() {
     this.schedule(0);
+  }
+
+  pinRun() {
+    const result = this.reading();
+    if (!result || this.loading()) return;
+    const runs = new Map(this.pinnedRuns());
+    runs.set(this.model().id, { values: { ...this.values() }, result });
+    this.pinnedRuns.set(runs);
+  }
+
+  clearPinnedRun() {
+    const runs = new Map(this.pinnedRuns());
+    runs.delete(this.model().id);
+    this.pinnedRuns.set(runs);
   }
 
   togglePlayback() {

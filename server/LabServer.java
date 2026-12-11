@@ -43,6 +43,7 @@ public final class LabServer {
     static HttpServer start(int port, boolean embeddedFrontend) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.createContext("/api/simulations/", LabServer::simulate);
+        server.createContext("/api/notebook", new NotebookStore()::handle);
         server.createContext("/", exchange -> serveFrontend(exchange, embeddedFrontend));
         server.setExecutor(Executors.newFixedThreadPool(4));
         server.start();
@@ -71,7 +72,7 @@ public final class LabServer {
         }
     }
 
-    private static Map<String, String> parseQuery(String query) {
+    static Map<String, String> parseQuery(String query) {
         Map<String, String> parameters = new HashMap<>();
         if (query == null) return parameters;
         if (query.length() > 1024) throw new IllegalArgumentException("Parameter query is too long.");
@@ -134,14 +135,14 @@ public final class LabServer {
         respond(exchange, 200, type, content);
     }
 
-    private static void error(HttpExchange exchange, int status, String message) throws IOException {
+    static void error(HttpExchange exchange, int status, String message) throws IOException {
         String safeMessage = message.replace("\\", "\\\\").replace("\"", "\\\"")
             .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
         respond(exchange, status, "application/json",
             ("{\"error\":\"" + safeMessage + "\"}").getBytes(StandardCharsets.UTF_8));
     }
 
-    private static void respond(HttpExchange exchange, int status, String type, byte[] bytes) throws IOException {
+    static void respond(HttpExchange exchange, int status, String type, byte[] bytes) throws IOException {
         exchange.getResponseHeaders().set("Content-Type", type);
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         exchange.sendResponseHeaders(status, bytes.length);

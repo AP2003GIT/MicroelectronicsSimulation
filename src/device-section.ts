@@ -1,3 +1,4 @@
+import { TrPipe } from './i18n';
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { inversionProfile, type DeviceKind } from './device-geometry';
 import { DeviceModel3d } from './device-model-3d';
@@ -5,7 +6,7 @@ import { formatNumber, type Result } from './models';
 
 @Component({
   selector: 'device-section',
-  imports: [DeviceModel3d],
+  imports: [TrPipe, DeviceModel3d],
   templateUrl: './device-section.html',
   styleUrl: './device-section.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

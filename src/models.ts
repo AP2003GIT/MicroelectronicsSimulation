@@ -278,8 +278,8 @@ export function defaults(model: Model): Record<string, number> {
   return Object.fromEntries(model.parameters.map(parameter => [parameter.key, parameter.initial]));
 }
 
-export function formatNumber(value: number | undefined) {
-  if (value === undefined) return '–';
+export function formatNumber(value: number | null | undefined) {
+  if (value == null) return '–';
   if (value !== 0 && Math.abs(value) < 0.001) return value.toExponential(2);
   return value.toLocaleString('en', { maximumFractionDigits: 3 });
 }

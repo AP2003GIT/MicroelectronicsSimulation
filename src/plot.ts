@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, input, signal, viewChild } from '@angular/core';
-import type { ChartView, Samples } from './models';
+import { I18n, TrPipe } from './i18n';
+import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { formatNumber, type ChartView, type Samples } from './models';
+import { intervalReading, sampleAt } from './plot-measurements';
 
 export interface Marker {
   x: number;
@@ -12,33 +14,60 @@ export interface Band {
   divider?: number;
 }
 
+const guides = [
+  { id: 'A', fraction: 0.3, color: '#f4c991' },
+  { id: 'B', fraction: 0.7, color: '#9bc8ff' },
+] as const;
+type CursorId = typeof guides[number]['id'];
+const liveColor = '#d4b0ff';
+const pinnedColor = '#8ce2d1';
+
 @Component({
+  imports: [TrPipe],
   selector: 'lab-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="chart-frame">
-      <div class="chart-axis-label">
-        <span>{{ view().y }}</span>
-        @if (cursor(); as point) {
-          <span class="chart-reading">{{ view().x }}: {{ number(point.x) }} · {{ view().y }}: {{ number(point.y) }}</span>
-        }
-      </div>
-      <canvas #canvas tabindex="0" role="img"
-        [attr.aria-label]="view().title + '. ' + view().y + ' versus ' + view().x + '. Use left and right arrow keys to inspect points.'"
-        (pointermove)="inspect($event)" (pointerleave)="release()" (blur)="release()" (keydown)="navigate($event)">
-      </canvas>
-      <div class="chart-x-label">{{ view().x }}</div>
-      <span class="sr-only" aria-live="polite">{{ keyboardReading() }}</span>
-    </div>
-  `,
+  templateUrl: './plot.html',
 })
 export class LabChart {
+  protected readonly i18n = inject(I18n);
   readonly view = input.required<ChartView>();
   readonly samples = input.required<Samples>();
   readonly band = input<Band>();
   readonly marker = input<Marker>();
   readonly reference = input<Samples>();
+  readonly pinned = input<Samples>();
+  readonly measuring = input(false);
   readonly yRange = input<readonly [number, number]>();
+  readonly format = formatNumber;
+  readonly domain = computed<readonly [number, number]>(() => {
+    const range = this.view().xRange;
+    if (range) return range;
+    const { x } = this.samples();
+    const pinned = this.pinned()?.x;
+    const left = Math.min(x[0], pinned?.[0] ?? x[0]);
+    const right = Math.max(x[x.length - 1], pinned?.[pinned.length - 1] ?? x[x.length - 1]);
+    return left === right ? [left - 0.5, right + 0.5] : [left, right];
+  });
+  private readonly anchors = signal<{ view: ChartView; positions: Record<CursorId, number> } | null>(null);
+  readonly measurements = computed(() => {
+    if (!this.measuring()) return null;
+    const saved = this.anchors();
+    const positions = saved?.view === this.view() ? saved.positions : this.initialPositions();
+    const samples = this.samples();
+    const pinned = this.pinned();
+    const stepped = this.view().id === 'charge';
+    const [min, max] = this.domain();
+    const points = guides.map(guide => {
+      const x = Math.min(max, Math.max(min, positions[guide.id]));
+      const live = sampleAt(samples, x, stepped);
+      const baseline = pinned && sampleAt(pinned, x, stepped);
+      const delta = live === undefined || baseline === undefined ? undefined : live - baseline;
+      return { ...guide, x, live, pinned: baseline, delta };
+    });
+    const [a, b] = points;
+    const dx = b.x - a.x;
+    return { points, dx, live: intervalReading(a.live, b.live, dx), pinned: intervalReading(a.pinned, b.pinned, dx) };
+  });
   private readonly cursorIndex = signal(-1);
   readonly cursor = computed<Marker | null>(() => {
     const index = this.cursorIndex();
@@ -50,8 +79,16 @@ export class LabChart {
   private readonly width = signal(0);
   private readonly left = 61;
   private readonly right = 22;
+  private drag?: { id: CursorId; pointer: number };
 
   constructor() {
+    effect(() => {
+      if (!this.measuring()) return;
+      const view = this.view();
+      if (this.anchors()?.view !== view) {
+        this.anchors.set({ view, positions: untracked(() => this.initialPositions()) });
+      }
+    });
     afterRenderEffect({
       read: onCleanup => {
         const canvas = this.canvas().nativeElement;
@@ -65,24 +102,19 @@ export class LabChart {
     afterRenderEffect({
       write: () => {
         const width = this.width();
-        const samples = this.samples();
-        const view = this.view();
-        const band = this.band();
-        const marker = this.marker();
-        const cursor = this.cursor();
-        const reference = this.reference();
-        const yRange = this.yRange() ?? view.yRange;
-        if (width > this.left + this.right) this.render(width, samples, view, yRange, band, marker, cursor, reference);
+        if (width > this.left + this.right) this.render(width);
       },
     });
   }
 
   inspect(event: PointerEvent) {
+    if (this.measuring()) {
+      if (this.drag?.pointer === event.pointerId) this.moveCursor(this.drag.id, this.positionAt(event));
+      return;
+    }
     const { x } = this.samples();
-    const fraction = (event.offsetX - this.left) / (this.width() - this.left - this.right);
-    const [left, right] = this.view().xRange ?? [x[0], x[x.length - 1]];
-    const target = left + fraction * (right - left);
-    if (target < x[0] || target > x[x.length - 1]) {
+    const target = this.positionAt(event);
+    if (!Number.isFinite(target) || target < x[0] || target > x[x.length - 1]) {
       this.cursorIndex.set(-1);
       return;
     }
@@ -94,6 +126,7 @@ export class LabChart {
   }
 
   navigate(event: KeyboardEvent) {
+    if (this.measuring()) return;
     const last = this.samples().x.length - 1;
     let index = this.cursorIndex();
     if (event.key === 'ArrowLeft') index = index < 0 ? Math.floor(last / 2) : Math.max(0, index - 1);
@@ -104,12 +137,33 @@ export class LabChart {
     event.preventDefault();
     this.cursorIndex.set(index);
     const point = this.cursor()!;
-    this.keyboardReading.set(this.view().x + ' ' + this.number(point.x) + ', ' + this.view().y + ' ' + this.number(point.y));
+    this.keyboardReading.set(this.i18n.t(this.view().x) + ' ' + this.number(point.x) + ', ' + this.i18n.t(this.view().y) + ' ' + this.number(point.y));
   }
 
   release() {
     this.cursorIndex.set(-1);
     this.keyboardReading.set('');
+  }
+
+  startDrag(event: PointerEvent) {
+    const measurements = this.measurements();
+    if (!measurements || !event.isPrimary || event.button !== 0) return;
+    const x = this.positionAt(event);
+    const [min, max] = this.domain();
+    if (!Number.isFinite(x) || x < min || x > max) return;
+    const [a, b] = measurements.points;
+    const id = Math.abs(x - a.x) <= Math.abs(x - b.x) ? a.id : b.id;
+    this.canvas().nativeElement.setPointerCapture(event.pointerId);
+    this.drag = { id, pointer: event.pointerId };
+    this.moveCursor(id, x);
+  }
+
+  stopDrag(event: PointerEvent) {
+    if (this.drag?.pointer === event.pointerId) this.drag = undefined;
+  }
+
+  setCursor(id: CursorId, event: Event) {
+    this.moveCursor(id, (event.target as HTMLInputElement).valueAsNumber);
   }
 
   number(value: number) {
@@ -118,8 +172,45 @@ export class LabChart {
     return value.toLocaleString('en', { maximumFractionDigits: 3 });
   }
 
-  private render(width: number, samples: Samples, view: ChartView,
-    yRange?: readonly [number, number], band?: Band, marker?: Marker, cursor?: Marker | null, reference?: Samples) {
+  private positionAt(event: PointerEvent) {
+    const canvas = this.canvas().nativeElement;
+    const pixel = event.clientX - canvas.getBoundingClientRect().left;
+    const fraction = (pixel - this.left) / (this.width() - this.left - this.right);
+    const [min, max] = this.domain();
+    return min + fraction * (max - min);
+  }
+
+  private initialPositions(): Record<CursorId, number> {
+    const [min, max] = this.domain();
+    const { x } = this.samples();
+    const pinned = this.pinned()?.x;
+    const liveLeft = Math.max(min, x[0]);
+    const liveRight = Math.min(max, x[x.length - 1]);
+    const overlapLeft = Math.max(liveLeft, pinned?.[0] ?? liveLeft);
+    const overlapRight = Math.min(liveRight, pinned?.[pinned.length - 1] ?? liveRight);
+    const [left, right] = overlapLeft < overlapRight ? [overlapLeft, overlapRight] : [liveLeft, liveRight];
+    return { A: left + (right - left) * guides[0].fraction, B: left + (right - left) * guides[1].fraction };
+  }
+
+  private moveCursor(id: CursorId, x: number) {
+    if (!Number.isFinite(x)) return;
+    const [min, max] = this.domain();
+    const view = this.view();
+    const saved = this.anchors();
+    const positions = saved?.view === view ? saved.positions : this.initialPositions();
+    this.anchors.set({ view, positions: { ...positions, [id]: Math.min(max, Math.max(min, x)) } });
+  }
+
+  private render(width: number) {
+    const samples = this.samples();
+    const view = this.view();
+    const band = this.band();
+    const marker = this.marker();
+    const reference = this.reference();
+    const pinned = this.pinned();
+    const measurements = this.measurements();
+    const cursor = measurements ? null : this.cursor();
+    const yRange = this.yRange() ?? view.yRange;
     const canvas = this.canvas().nativeElement;
     const height = canvas.clientHeight;
     const dpr = window.devicePixelRatio || 1;
@@ -135,8 +226,9 @@ export class LabChart {
     const top = 12;
     const bottom = height - 25;
     const right = width - this.right;
-    const [xMin, xMax] = view.xRange ?? [samples.x[0], samples.x[samples.x.length - 1]];
-    const [yMin, yMax] = yRange ?? [Math.min(0, ...samples.y), Math.max(0, ...samples.y)];
+    const [xMin, xMax] = this.domain();
+    const pinnedY = pinned?.y ?? [];
+    const [yMin, yMax] = yRange ?? [Math.min(0, ...samples.y, ...pinnedY), Math.max(0, ...samples.y, ...pinnedY)];
     const yStep = this.tickStep(yMax - yMin || 1);
     const low = Math.floor(yMin / yStep) * yStep;
     const high = (Math.ceil(yMax / yStep) || (yMin === 0 ? 5 : 0)) * yStep;
@@ -145,7 +237,9 @@ export class LabChart {
 
     if (band) {
       ctx.fillStyle = '#302143';
-      ctx.fillRect(toX(band.left), top, toX(band.right) - toX(band.left), bottom - top);
+      const start = Math.max(this.left, toX(band.left));
+      const end = Math.min(right, toX(band.right));
+      if (end > start) ctx.fillRect(start, top, end - start, bottom - top);
     }
 
     ctx.font = '12px Inter, "Segoe UI", system-ui, sans-serif';
@@ -169,6 +263,10 @@ export class LabChart {
       ctx.fillText(this.number(value), x, bottom + 14);
     }
 
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(this.left, top, right - this.left, bottom - top);
+    ctx.clip();
     if (band) {
       ctx.setLineDash([4, 4]);
       const boundaries = band.divider === undefined ? [band.left, band.right] : [band.left, band.divider, band.right];
@@ -186,7 +284,7 @@ export class LabChart {
       ctx.fill();
       this.trace(ctx, samples, toX, toY);
     }
-    ctx.strokeStyle = '#d4b0ff';
+    ctx.strokeStyle = liveColor;
     ctx.lineWidth = 2.7;
     ctx.lineJoin = 'round';
     ctx.stroke();
@@ -198,11 +296,34 @@ export class LabChart {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    if (pinned) {
+      this.trace(ctx, pinned, toX, toY, view.id === 'charge');
+      ctx.setLineDash([7, 4]);
+      ctx.strokeStyle = pinnedColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     if (marker) this.dot(ctx, toX(marker.x), toY(marker.y), '#ffffff');
     if (cursor && cursor.x >= xMin && cursor.x <= xMax && cursor.y >= low && cursor.y <= high) {
       this.line(ctx, toX(cursor.x), top, toX(cursor.x), bottom, '#bba0d2');
       this.dot(ctx, toX(cursor.x), toY(cursor.y), '#d4b0ff');
     }
+    if (measurements) {
+      ctx.textBaseline = 'top';
+      const [a, b] = measurements.points;
+      const close = Math.abs(toX(a.x) - toX(b.x)) < 18;
+      for (const point of measurements.points) {
+        const x = toX(point.x);
+        const labelX = Math.min(right - 8, Math.max(this.left + 8, x));
+        this.line(ctx, x, top, x, bottom, point.color);
+        ctx.fillStyle = point.color;
+        ctx.fillText(point.id, labelX, top + (close && point.id === 'B' ? 19 : 4));
+        if (point.live !== undefined) this.dot(ctx, x, toY(point.live), point.color);
+        if (point.pinned !== undefined) this.dot(ctx, x, toY(point.pinned), pinnedColor);
+      }
+    }
+    ctx.restore();
   }
 
   private trace(ctx: CanvasRenderingContext2D, samples: Samples, toX: (x: number) => number,

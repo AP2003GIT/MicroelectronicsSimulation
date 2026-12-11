@@ -1,3 +1,4 @@
+import { TrPipe } from './i18n';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { DeviceModel3d } from './device-model-3d';
 import { DIFFUSION_WINDOW_UM } from './device-geometry';
@@ -5,12 +6,12 @@ import { formatNumber, type Result } from './models';
 
 @Component({
   selector: 'diffusion-view',
-  imports: [DeviceModel3d],
+  imports: [TrPipe, DeviceModel3d],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="panel cloud-panel" aria-labelledby="cloud-view-heading">
       <header class="panel-header">
-        <h2 id="cloud-view-heading">3D carrier cloud</h2>
+        <h2 id="cloud-view-heading">{{ '3D carrier cloud' | tr }}</h2>
         @if (result(); as data) {
           <span class="regime">t = {{ format(data.metrics['time']) }} ns</span>
         }
@@ -19,16 +20,16 @@ import { formatNumber, type Result } from './models';
         @defer (on immediate) {
           <device-model-3d kind="diffusion" [result]="data" [description]="description()"></device-model-3d>
         } @placeholder {
-          <p class="cloud-empty">Loading the 3D view…</p>
+          <p class="cloud-empty">{{ 'Loading the 3D view…' | tr }}</p>
         }
         <div class="cloud-key">
-          <span><i class="cloud-dot" aria-hidden="true"></i> Excess carriers</span>
-          <span><i class="cloud-line" aria-hidden="true"></i> Current concentration</span>
-          <span><i class="cloud-line reference" aria-hidden="true"></i> Initial pulse</span>
+          <span><i class="cloud-dot" aria-hidden="true"></i> {{ 'Excess carriers' | tr }}</span>
+          <span><i class="cloud-line" aria-hidden="true"></i> {{ 'Current concentration' | tr }}</span>
+          <span><i class="cloud-line reference" aria-hidden="true"></i> {{ 'Initial pulse' | tr }}</span>
         </div>
-        <p class="cloud-note">The cloud spreads along x and dims as carriers recombine. The view spans ±{{ windowUm }} µm, with an illustrative transverse shape.</p>
+        <p class="cloud-note">{{ 'The cloud spreads along x and dims as carriers recombine. The view spans ±{width} µm, with an illustrative transverse shape.' | tr: { width: windowUm } }}</p>
       } @else {
-        <p class="cloud-empty">{{ error() || 'Calculating the carrier cloud…' }}</p>
+        <p class="cloud-empty">{{ error() || 'Calculating the carrier cloud…' | tr }}</p>
       }
     </section>
   `,

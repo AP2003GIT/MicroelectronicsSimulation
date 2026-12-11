@@ -1,11 +1,11 @@
 {
   "name": "nanolab",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "scripts": {
     "start": "ng serve --host 127.0.0.1",
     "build": "ng build",
-    "preapi": "javac --release 17 -encoding UTF-8 -d build/java server/LabServer.java server/DeviceModels.java",
+    "preapi": "javac --release 17 -encoding UTF-8 -d build/java server/LabServer.java server/DeviceModels.java server/NotebookStore.java",
     "api": "java -cp build/java LabServer"
   },
   "dependencies": {

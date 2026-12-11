@@ -17,7 +17,7 @@ foreach ($folder in @($classes, $jarDirectory)) {
 }
 Copy-Item -LiteralPath $frontend -Destination (Join-Path $work 'web') -Recurse
 
-& javac --release 17 -encoding UTF-8 -d $classes (Join-Path $project 'server/LabServer.java') (Join-Path $project 'server/DeviceModels.java')
+& javac --release 17 -encoding UTF-8 -d $classes (Join-Path $project 'server/LabServer.java') (Join-Path $project 'server/DeviceModels.java') (Join-Path $project 'server/NotebookStore.java')
 if ($LASTEXITCODE -ne 0) { throw 'Java compilation failed.' }
 & jar --create --file (Join-Path $jarDirectory 'NanoLab.jar') -C $classes . -C $work web
 if ($LASTEXITCODE -ne 0) { throw 'Creating the NanoLab JAR failed.' }

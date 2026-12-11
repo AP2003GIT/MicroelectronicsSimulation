@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -10,17 +11,41 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new LabWindow());
+        using var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        using var window = new LabWindow();
+        if (icon is not null) window.Icon = icon;
+        Application.Run(window);
     }
 }
 
 internal sealed class LabWindow : Form
 {
+    private sealed record AppLanguage(string Id, string Name, string Back, string Notebook, string Language, string Starting, string Failed);
+
+    private static readonly AppLanguage[] Languages =
+    [
+        new("en", "English", "Back", "Notebook", "Language", "Starting NanoLab…", "The page could not load."),
+        new("sr-Latn", "Srpski (latinica)", "Nazad", "Beležnica", "Jezik", "NanoLab se pokreće…", "Stranica nije mogla da se učita."),
+        new("de", "Deutsch", "Zurück", "Notizbuch", "Sprache", "NanoLab wird gestartet…", "Die Seite konnte nicht geladen werden."),
+        new("fr", "Français", "Retour", "Carnet", "Langue", "Démarrage de NanoLab…", "Impossible de charger la page."),
+        new("hr", "Hrvatski", "Natrag", "Bilježnica", "Jezik", "NanoLab se pokreće…", "Stranicu nije moguće učitati."),
+        new("es", "Español", "Atrás", "Cuaderno", "Idioma", "Iniciando NanoLab…", "No se pudo cargar la página."),
+        new("ru", "Русский", "Назад", "Блокнот", "Язык", "Запуск NanoLab…", "Не удалось загрузить страницу."),
+        new("zh-Hans", "简体中文", "返回", "笔记本", "语言", "正在启动 NanoLab…", "无法加载页面。"),
+    ];
+
+    private readonly string settingsDirectory = Environment.GetEnvironmentVariable("NANOLAB_SETTINGS_DIR")
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NanoLab");
     private readonly Color background = Color.FromArgb(22, 16, 37);
     private readonly WebView2 view = new() { Dock = DockStyle.Fill };
     private readonly Label status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter };
     private readonly ToolStripButton back = new("Back") { Enabled = false };
     private readonly ToolStripButton home = new("NanoLab") { Enabled = false };
+    private readonly ToolStripButton notebook = new("Notebook") { Enabled = false };
+    private readonly ToolStripDropDownButton languageMenu = new("Language");
+    private AppLanguage language = Languages[0];
+    private string? pendingWorkspace;
+    private bool workspaceReady;
     private Process? solver;
     private Uri? labAddress;
 
@@ -35,16 +60,29 @@ internal sealed class LabWindow : Form
         view.AccessibleName = "NanoLab simulation workspace";
         view.Visible = false;
         status.ForeColor = Color.FromArgb(237, 218, 255);
-        status.Text = "Starting NanoLab…";
+        language = ReadLanguage();
+        status.Text = language.Starting;
 
         var navigation = new ToolStrip
         {
+            AccessibleName = "NanoLab",
             Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden,
-            BackColor = background, ForeColor = status.ForeColor, RenderMode = ToolStripRenderMode.System,
+            BackColor = background, ForeColor = status.ForeColor, Renderer = new NavigationRenderer(),
+            Padding = new Padding(5, 2, 5, 2),
         };
-        navigation.Items.AddRange([back, home]);
+        foreach (var choice in Languages)
+        {
+            var option = new ToolStripMenuItem(choice.Name) { Tag = choice.Id, ForeColor = status.ForeColor };
+            option.Click += (_, _) => SelectLanguage(choice);
+            languageMenu.DropDownItems.Add(option);
+        }
+        foreach (var item in new ToolStripItem[] { back, home, notebook, languageMenu })
+            item.Padding = new Padding(7, 2, 7, 2);
+        navigation.Items.AddRange([back, home, notebook, languageMenu]);
+        UpdateLanguageLabels();
         back.Click += (_, _) => { if (view.CanGoBack) view.GoBack(); };
-        home.Click += (_, _) => { if (labAddress is not null) view.Source = labAddress; };
+        home.Click += (_, _) => ShowWorkspace("lab");
+        notebook.Click += (_, _) => ShowWorkspace("notebook");
         Controls.Add(view);
         Controls.Add(status);
         Controls.Add(navigation);
@@ -67,10 +105,33 @@ internal sealed class LabWindow : Form
             var browser = view.CoreWebView2;
             browser.Settings.AreHostObjectsAllowed = false;
             browser.Settings.IsStatusBarEnabled = false;
+            browser.WebMessageReceived += (_, args) =>
+            {
+                if (!IsWorkspace(args.Source)) return;
+                try
+                {
+                    if (args.TryGetWebMessageAsString() != "nanolab-ready") return;
+                }
+                catch (ArgumentException)
+                {
+                    return;
+                }
+                workspaceReady = true;
+                Send("language", language.Id);
+                if (pendingWorkspace is string workspace)
+                {
+                    pendingWorkspace = null;
+                    Send("workspace", workspace);
+                }
+            };
             browser.HistoryChanged += (_, _) => back.Enabled = view.CanGoBack;
             browser.NavigationStarting += (_, args) =>
             {
                 if (!CanNavigate(args.Uri)) args.Cancel = true;
+            };
+            browser.SourceChanged += (_, args) =>
+            {
+                if (args.IsNewDocument) workspaceReady = false;
             };
             browser.NewWindowRequested += (_, args) =>
             {
@@ -81,15 +142,16 @@ internal sealed class LabWindow : Form
             {
                 status.Visible = !args.IsSuccess;
                 view.Visible = args.IsSuccess;
-                if (!args.IsSuccess) status.Text = "The page could not load. Select NanoLab to return to the workspace.";
+                if (!args.IsSuccess) status.Text = language.Failed;
             };
             home.Enabled = true;
+            notebook.Enabled = true;
             view.Source = labAddress;
         }
         catch (Exception exception)
         {
             if (IsDisposed) return;
-            status.Text = "NanoLab could not start.\n" + exception.Message;
+            status.Text = language.Failed + "\n" + exception.Message;
             StopSolver();
         }
     }
@@ -99,6 +161,124 @@ internal sealed class LabWindow : Form
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri)) return false;
         return uri.Scheme == Uri.UriSchemeHttps && !uri.IsLoopback
             || labAddress is not null && uri.GetLeftPart(UriPartial.Authority) == labAddress.GetLeftPart(UriPartial.Authority);
+    }
+
+    private sealed class NavigationRenderer() : ToolStripProfessionalRenderer(new NavigationColors())
+    {
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs args)
+        {
+            if (args.Item is ToolStripDropDownButton) args.ArrowColor = args.Item.ForeColor;
+            base.OnRenderArrow(args);
+        }
+    }
+
+    private sealed class NavigationColors : ProfessionalColorTable
+    {
+        private static readonly Color Surface = Color.FromArgb(23, 17, 36);
+        private static readonly Color Highlight = Color.FromArgb(72, 47, 102);
+        private static readonly Color Border = Color.FromArgb(125, 89, 164);
+
+        public override Color ToolStripGradientBegin => Surface;
+        public override Color ToolStripGradientMiddle => Surface;
+        public override Color ToolStripGradientEnd => Surface;
+        public override Color ToolStripBorder => Border;
+        public override Color ToolStripDropDownBackground => Surface;
+        public override Color ImageMarginGradientBegin => Surface;
+        public override Color ImageMarginGradientMiddle => Surface;
+        public override Color ImageMarginGradientEnd => Surface;
+        public override Color MenuBorder => Border;
+        public override Color MenuItemBorder => Border;
+        public override Color MenuItemSelected => Highlight;
+        public override Color MenuItemSelectedGradientBegin => Highlight;
+        public override Color MenuItemSelectedGradientEnd => Highlight;
+        public override Color MenuItemPressedGradientBegin => Highlight;
+        public override Color MenuItemPressedGradientEnd => Highlight;
+        public override Color ButtonSelectedBorder => Border;
+        public override Color ButtonSelectedGradientBegin => Highlight;
+        public override Color ButtonSelectedGradientEnd => Highlight;
+        public override Color ButtonPressedGradientBegin => Highlight;
+        public override Color ButtonPressedGradientEnd => Highlight;
+        public override Color CheckBackground => Highlight;
+        public override Color CheckSelectedBackground => Border;
+    }
+
+    private bool IsWorkspace(string address) =>
+        labAddress is not null && Uri.TryCreate(address, UriKind.Absolute, out var uri)
+        && uri.GetLeftPart(UriPartial.Authority) == labAddress.GetLeftPart(UriPartial.Authority);
+
+    private void ShowWorkspace(string workspace)
+    {
+        if (labAddress is null || view.CoreWebView2 is null) return;
+        if (workspaceReady && IsWorkspace(view.CoreWebView2.Source))
+        {
+            Send("workspace", workspace);
+            return;
+        }
+        pendingWorkspace = workspace;
+        if (!IsWorkspace(view.CoreWebView2.Source)) view.Source = labAddress;
+    }
+
+    private void Send(string type, string value)
+    {
+        var browser = view.CoreWebView2;
+        if (workspaceReady && browser is not null && IsWorkspace(browser.Source))
+            browser.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, value }));
+    }
+
+    private AppLanguage ReadLanguage()
+    {
+        try
+        {
+            var stored = File.ReadAllText(Path.Combine(settingsDirectory, "language.txt")).Trim();
+            return Languages.FirstOrDefault(choice => choice.Id == stored) ?? Languages[0];
+        }
+        catch (IOException)
+        {
+            return Languages[0];
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Languages[0];
+        }
+    }
+
+    private void SelectLanguage(AppLanguage choice)
+    {
+        language = choice;
+        UpdateLanguageLabels();
+        if (!view.Visible) status.Text = language.Starting;
+        Send("language", choice.Id);
+        try
+        {
+            Directory.CreateDirectory(settingsDirectory);
+            string temporary = Path.Combine(settingsDirectory, "language-" + Guid.NewGuid() + ".tmp");
+            try
+            {
+                File.WriteAllText(temporary, choice.Id);
+                File.Move(temporary, Path.Combine(settingsDirectory, "language.txt"), overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
+        }
+        catch (IOException)
+        {
+            // Keep the chosen language available for the current session.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Keep the chosen language available for the current session.
+        }
+    }
+
+    private void UpdateLanguageLabels()
+    {
+        back.Text = language.Back;
+        notebook.Text = language.Notebook;
+        languageMenu.Text = language.Language;
+        foreach (ToolStripMenuItem option in languageMenu.DropDownItems)
+            option.Checked = Equals(option.Tag, language.Id);
     }
 
     private async Task<Uri> StartSolverAsync()
