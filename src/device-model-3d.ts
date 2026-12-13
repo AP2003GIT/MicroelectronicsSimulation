@@ -16,6 +16,8 @@ import { appliedCircuitValues, createAppliedMesh } from './applied-meshes';
 import { createQuantumMesh } from './quantum-meshes';
 import type { Result, Samples } from './models';
 
+const playbackOnly = new Set<SceneKind>(['mems', 'sram', 'common-source', 'drude', 'strain-bridge']);
+
 @Component({
   imports: [TrPipe],
   selector: 'device-model-3d',
@@ -83,7 +85,7 @@ export class DeviceModel3d {
   readonly description = input.required<string>();
   readonly unavailable = signal(false);
   readonly quantum = () => isQuantumKind(this.kind());
-  readonly animated = () => isAnimatedCircuitKind(this.kind()) || (isAppliedKind(this.kind()) && this.kind() !== 'mems');
+  readonly animated = () => isAnimatedCircuitKind(this.kind()) || (isAppliedKind(this.kind()) && !playbackOnly.has(this.kind()));
   readonly density = signal(false);
   readonly phasePlaying = signal(false);
   private readonly ready = signal(false);
@@ -104,6 +106,7 @@ export class DeviceModel3d {
   private regionWidth = 0;
   private phase = 0;
   private observer?: ResizeObserver;
+  private drawable = false;
   private frame = 0;
   private lastFrame = 0;
   private target: number[] = [];
@@ -208,7 +211,13 @@ export class DeviceModel3d {
 
   private resize() {
     const { clientWidth, clientHeight } = this.surface().nativeElement;
-    if (!clientWidth || !clientHeight) return;
+    this.drawable = clientWidth > 0 && clientHeight > 0;
+    if (!this.drawable) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.lastFrame = 0;
+      return;
+    }
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
     this.renderer?.setSize(clientWidth, clientHeight, false);
@@ -276,7 +285,7 @@ export class DeviceModel3d {
   }
 
   private readonly invalidate = () => {
-    if (this.renderer && !this.unavailable() && !this.frame) this.frame = requestAnimationFrame(this.render);
+    if (this.drawable && this.renderer && !this.unavailable() && !this.frame) this.frame = requestAnimationFrame(this.render);
   };
 
   private readonly render = (time: number) => {

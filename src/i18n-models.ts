@@ -366,4 +366,64 @@ Transmission spectrum¦Spektar transmisije¦Transmissionsspektrum¦Spectre de tr
 High-frequency C–V curve¦Visokofrekventna C–V kriva¦Hochfrequenz-C–V-Kurve¦Courbe C–V à haute fréquence¦Curva C–V de alta frecuencia¦Высокочастотная ВФХ¦高频 C–V 曲线¦Visokofrekventna C–V krivulja
 Collector output characteristic¦Izlazna karakteristika kolektora¦Kollektor-Ausgangskennlinie¦Caractéristique de sortie du collecteur¦Curva de salida del colector¦Выходная характеристика коллектора¦集电极输出特性
 Base–emitter transfer characteristic¦Prenosna karakteristika baza–emiter¦Basis-Emitter-Übertragungskennlinie¦Caractéristique de transfert base–émetteur¦Curva de transferencia base–emisor¦Передаточная характеристика база–эмиттер¦基射转移特性¦Prijenosna karakteristika baza–emiter
+6T SRAM cell¦6T SRAM ćelija¦6T-SRAM-Zelle¦Cellule SRAM 6T¦Celda SRAM 6T¦Ячейка SRAM 6T¦6T SRAM 单元
+MOSFET common-source amplifier¦MOSFET pojačavač sa zajedničkim sorsom¦MOSFET-Verstärker in Sourceschaltung¦Amplificateur MOSFET à source commune¦Amplificador MOSFET de fuente común¦Усилитель MOSFET с общим истоком¦MOSFET 共源放大器¦MOSFET pojačalo sa zajedničkim izvorom
+Drude AC conductivity¦Drudeova AC provodnost¦Drude-Wechselstromleitfähigkeit¦Conductivité CA de Drude¦Conductividad CA de Drude¦Проводимость Друде на переменном токе¦德鲁德交流电导率¦Drudeova AC vodljivost
+Wheatstone bridge strain sensor¦Senzor deformacije sa Vitstonovim mostom¦Dehnungssensor mit Wheatstone-Brücke¦Capteur de déformation à pont de Wheatstone¦Sensor de deformación con puente de Wheatstone¦Тензодатчик с мостом Уитстона¦惠斯通电桥应变传感器¦Senzor deformacije s Wheatstoneovim mostom
+Memory operation¦Operacija memorije¦Speicheroperation¦Opération mémoire¦Operación de memoria¦Операция памяти¦存储操作
+Hold¦Zadržavanje¦Halten¦Maintien¦Retención¦Хранение¦保持
+Read¦Čitanje¦Lesen¦Lecture¦Lectura¦Чтение¦读取
+Initial bit¦Početni bit¦Anfangsbit¦Bit initial¦Bit inicial¦Исходный бит¦初始位
+Write bit¦Bit za upis¦Schreibbit¦Bit à écrire¦Bit a escribir¦Записываемый бит¦写入位
+Access strength¦Jačina pristupa¦Zugriffsstärke¦Force d’accès¦Fuerza de acceso¦Сила доступа¦访问强度
+Hold a one¦Zadrži jedinicu¦Eins halten¦Maintenir un 1¦Retener un uno¦Хранить единицу¦保持 1
+Read a one¦Pročitaj jedinicu¦Eins lesen¦Lire un 1¦Leer un uno¦Прочитать единицу¦读取 1
+Write a zero¦Upiši nulu¦Null schreiben¦Écrire un 0¦Escribir un cero¦Записать ноль¦写入 0
+Weak write¦Slab upis¦Schwaches Schreiben¦Écriture faible¦Escritura débil¦Слабая запись¦弱写入
+Node Q¦Čvor Q¦Knoten Q¦Nœud Q¦Nodo Q¦Узел Q¦节点 Q
+Complement node¦Komplementarni čvor¦Komplementärknoten¦Nœud complémentaire¦Nodo complementario¦Комплементарный узел¦互补节点
+Bitline difference¦Razlika napona bitnih linija¦Bitleitungsdifferenz¦Différence entre lignes de bit¦Diferencia entre líneas de bit¦Разность напряжений битовых линий¦位线压差
+Word line¦Adresna linija¦Wortleitung¦Ligne de mot¦Línea de palabra¦Словарная линия¦字线
+SRAM latch and bitlines¦SRAM bistabil i bitne linije¦SRAM-Speicherzelle und Bitleitungen¦Bascule SRAM et lignes de bit¦Biestable SRAM y líneas de bit¦Защёлка SRAM и битовые линии¦SRAM 锁存器与位线
+Signal phase¦Faza signala¦Signalphase¦Phase du signal¦Fase de la señal¦Фаза сигнала¦信号相位
+Gate bias¦Polarizacija gejta¦Gate-Vorspannung¦Polarisation de grille¦Polarización de puerta¦Смещение затвора¦栅极偏置¦Polarizacija vrata
+Drain resistance¦Otpornost drejna¦Drainwiderstand¦Résistance de drain¦Resistencia de drenador¦Сопротивление стока¦漏极电阻¦Otpornost odvoda
+Quiescent drain voltage¦Mirni napon drejna¦Drain-Ruhespannung¦Tension de repos au drain¦Tensión de reposo del drenador¦Напряжение стока в покое¦静态漏极电压¦Mirni napon odvoda
+Small-signal gain¦Pojačanje malog signala¦Kleinsignalverstärkung¦Gain en petit signal¦Ganancia en pequeña señal¦Малосигнальное усиление¦小信号增益
+Small signal¦Mali signal¦Kleinsignal¦Petit signal¦Pequeña señal¦Малый сигнал¦小信号
+Upper clipping¦Gornje odsecanje¦Obere Begrenzung¦Écrêtage supérieur¦Recorte superior¦Верхнее ограничение¦上限削波¦Gornje odsijecanje
+Triode compression¦Kompresija u triodnom režimu¦Kompression im Triodenbereich¦Compression en régime triode¦Compresión en región triodo¦Компрессия в триодном режиме¦三极区压缩
+Output waveform¦Izlazni talasni oblik¦Ausgangssignal¦Forme d’onde de sortie¦Forma de onda de salida¦Форма выходного сигнала¦输出波形¦Izlazni valni oblik
+Input waveform¦Ulazni talasni oblik¦Eingangssignal¦Forme d’onde d’entrée¦Forma de onda de entrada¦Форма входного сигнала¦输入波形¦Ulazni valni oblik
+Transfer curve¦Prenosna karakteristika¦Übertragungskennlinie¦Courbe de transfert¦Curva de transferencia¦Передаточная характеристика¦传输曲线¦Prijenosna karakteristika
+Common-source stage¦Stepen sa zajedničkim sorsom¦Sourceschaltung¦Étage à source commune¦Etapa en fuente común¦Каскад с общим истоком¦共源级¦Stupanj sa zajedničkim izvorom
+NMOS channel¦NMOS kanal¦NMOS-Kanal¦Canal NMOS¦Canal NMOS¦Канал NMOS¦NMOS 沟道
+Drive frequency¦Frekvencija pobude¦Anregungsfrequenz¦Fréquence d’excitation¦Frecuencia de excitación¦Частота возбуждения¦驱动频率
+Scattering time¦Vreme rasipanja¦Streuzeit¦Temps de diffusion¦Tiempo de dispersión¦Время рассеяния¦散射时间¦Vrijeme raspršenja
+In-phase conductivity¦Provodnost u fazi¦Leitfähigkeit in Phase¦Conductivité en phase¦Conductividad en fase¦Синфазная проводимость¦同相电导率¦Vodljivost u fazi
+Quadrature conductivity¦Provodnost u kvadraturi¦Quadraturleitfähigkeit¦Conductivité en quadrature¦Conductividad en cuadratura¦Квадратурная проводимость¦正交电导率¦Vodljivost u kvadraturi
+Current phase lag¦Fazno kašnjenje struje¦Phasenverzögerung des Stroms¦Retard de phase du courant¦Retraso de fase de la corriente¦Отставание фазы тока¦电流相位滞后
+Current cycle¦Ciklus struje¦Stromverlauf¦Cycle du courant¦Ciclo de corriente¦Цикл тока¦电流周期
+Normalized amplitude¦Normalizovana amplituda¦Normierte Amplitude¦Amplitude normalisée¦Amplitud normalizada¦Нормированная амплитуда¦归一化振幅¦Normalizirana amplituda
+Electric field¦Električno polje¦Elektrisches Feld¦Champ électrique¦Campo eléctrico¦Электрическое поле¦电场
+Conventional current¦Konvencionalna struja¦Technische Stromrichtung¦Courant conventionnel¦Corriente convencional¦Условный ток¦常规电流
+Low frequency¦Niska frekvencija¦Niedrige Frequenz¦Basse fréquence¦Baja frecuencia¦Низкая частота¦低频
+High frequency¦Visoka frekvencija¦Hohe Frequenz¦Haute fréquence¦Alta frecuencia¦Высокая частота¦高频
+Frequent scattering¦Često rasipanje¦Häufige Streuung¦Diffusion fréquente¦Dispersión frecuente¦Частое рассеяние¦频繁散射¦Često raspršenje
+Scattering-dominated¦Dominira rasipanje¦Streuungsdominiert¦Dominé par la diffusion¦Dominado por la dispersión¦Преобладает рассеяние¦散射主导¦Dominira raspršenje
+Inertia-dominated¦Dominira inercija¦Trägheitsdominiert¦Dominé par l’inertie¦Dominado por la inercia¦Преобладает инерция¦惯性主导
+Applied strain¦Primenjena deformacija¦Angelegte Dehnung¦Déformation appliquée¦Deformación aplicada¦Приложенная деформация¦施加应变¦Primijenjena deformacija
+Excitation voltage¦Napon pobude¦Speisespannung¦Tension d’excitation¦Tensión de excitación¦Напряжение возбуждения¦激励电压
+Nominal resistance¦Nominalna otpornost¦Nennwiderstand¦Résistance nominale¦Resistencia nominal¦Номинальное сопротивление¦标称电阻
+Gauge factor¦Faktor merne trake¦K-Faktor¦Facteur de jauge¦Factor de galga¦Коэффициент тензочувствительности¦应变灵敏系数¦Faktor mjerne trake
+Gauge resistance¦Otpornost merne trake¦Widerstand des Dehnungsmessstreifens¦Résistance de la jauge¦Resistencia de la galga¦Сопротивление тензорезистора¦应变片电阻¦Otpornost mjerne trake
+Bridge output¦Izlaz mosta¦Brückenausgang¦Sortie du pont¦Salida del puente¦Выход моста¦电桥输出
+Normalized output¦Normalizovani izlaz¦Normierter Ausgang¦Sortie normalisée¦Salida normalizada¦Нормированный выход¦归一化输出¦Normalizirani izlaz
+Quarter bridge¦Četvrtinski most¦Viertelbrücke¦Quart de pont¦Cuarto de puente¦Четверть моста¦四分之一桥
+Balanced bridge¦Uravnotežen most¦Abgeglichene Brücke¦Pont équilibré¦Puente equilibrado¦Сбалансированный мост¦平衡电桥
+Balanced¦Uravnoteženo¦Abgeglichen¦Équilibré¦Equilibrado¦Сбалансировано¦平衡
+Tension¦Zatezanje¦Zug¦Traction¦Tracción¦Растяжение¦拉伸
+Compression¦Pritisak¦Druck¦Compression¦Compresión¦Сжатие¦压缩
+Active gauge¦Aktivna merna traka¦Aktiver Dehnungsmessstreifen¦Jauge active¦Galga activa¦Активный тензорезистор¦有源应变片¦Aktivna mjerna traka
+Completion resistors¦Otpornici za dopunu mosta¦Ergänzungswiderstände¦Résistances de complément¦Resistencias de completado¦Резисторы дополнения моста¦补全电阻
 `;

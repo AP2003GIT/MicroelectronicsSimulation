@@ -24,5 +24,9 @@
   "quantum-dot": { "inputs": {"radius":5,"mass":1,"mode":1}, "metric":"energy", "expected":0.0150412, "tolerance":1e-6 },
   "rc-filter": { "inputs": {"frequency":3.3,"resistance":1,"capacitance":10,"amplitude":2}, "metric":"cutoff", "expected":15.915494, "tolerance":1e-6 },
   "nand": { "inputs": {"inputA":100,"inputB":100,"supply":3.3,"threshold":0.5}, "metric":"output", "expected":0, "tolerance":1e-6 },
-  "mems": { "inputs": {"acceleration":10,"proofMass":4,"stiffness":0.5,"gap":2.5}, "metric":"displacement", "expected":-0.784532, "tolerance":1e-8 }
+  "mems": { "inputs": {"acceleration":10,"proofMass":4,"stiffness":0.5,"gap":2.5}, "metric":"displacement", "expected":-0.784532, "tolerance":1e-8 },
+  "sram": { "inputs": {"time":12,"operation":0,"initialBit":1,"writeBit":0,"access":0.35,"supply":1.1}, "metric":"q", "expected":1.1, "tolerance":1e-9 },
+  "common-source": { "inputs": {"phase":0,"gateBias":1.25,"swing":0.16,"drainLoad":10,"supply":5}, "metric":"gain", "expected":-5.6, "tolerance":1e-8 },
+  "drude": { "inputs": {"phase":0,"frequency":0,"relaxation":10,"carrierDensity":1,"mass":1}, "metric":"real", "expected":2.8179403208, "tolerance":1e-8 },
+  "strain-bridge": { "inputs": {"strain":1000,"excitation":5,"gaugeResistance":350,"gaugeFactor":2}, "metric":"bridgeOutput", "expected":2.4975024975, "tolerance":1e-8 }
 }

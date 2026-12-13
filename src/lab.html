@@ -87,25 +87,20 @@
       (snapshotHandled)="pendingSnapshot.set(null)" (reopen)="restoreExperiment($event)"></nano-notebook>
   }
   @if (!notebookOpen()) {
-  <header class="masthead">
-    <span class="breadcrumb">{{ 'Experiments' | tr }} <span aria-hidden="true">/</span> <strong>{{ model().title | tr }}</strong></span>
-    @if (error()) {
-      <span class="status status-error">{{ 'Simulation unavailable' | tr }}</span>
-    } @else if (loading()) {
-      <span class="status">{{ 'Calculating' | tr }}</span>
-    } @else {
-      <span class="status"><span class="status-dot" aria-hidden="true"></span> {{ 'Java solver connected' | tr }}</span>
-    }
-  </header>
-
-  <div class="workspace">
+  @let selectedView = workbenchView();
+  <div class="workspace workbench">
     <header class="workspace-title">
       <div class="experiment-meta">
         <p class="eyebrow">{{ model().category | tr }}</p>
-        <span class="model-tag">{{ model().approximation | tr }}</span>
+        @if (error()) {
+          <span class="status status-error">{{ 'Simulation unavailable' | tr }}</span>
+        } @else if (loading()) {
+          <span class="status">{{ 'Calculating' | tr }}</span>
+        } @else {
+          <span class="status"><span class="status-dot" aria-hidden="true"></span> {{ 'Java solver connected' | tr }}</span>
+        }
       </div>
       <h1>{{ model().title | tr }}</h1>
-      <p class="description">{{ i18n.modelText('overview', model().id, model().description) }}</p>
     </header>
 
     <section class="metric-row" [attr.aria-label]="'Simulation results' | tr" [attr.aria-busy]="loading()">
@@ -117,27 +112,17 @@
       }
     </section>
 
-    <nano-saved-experiments [current]="currentExperiment()" [modelTitle]="i18n.t(model().title)"
-      [restoring]="restoring()" (reopen)="restoreExperiment($event)"></nano-saved-experiments>
-
-    <div class="bench">
+    <ng-template #parameterPanel>
       <section class="parameters panel" aria-labelledby="parameters">
         <header class="panel-header">
           <h2 id="parameters">{{ 'Parameters' | tr }}</h2>
-          <button type="button" class="quiet-button" (click)="reset()"><span aria-hidden="true">↺</span> {{ 'Reset' | tr }}</button>
+          <div class="parameter-actions">
+            <button type="button" class="quiet-button" (click)="reset()"><span aria-hidden="true">↺</span> {{ 'Reset' | tr }}</button>
+            @if (compactWorkbench()) {
+              <button type="button" class="csv-button" autofocus (click)="closeParameters()">{{ 'Close' | tr }}</button>
+            }
+          </div>
         </header>
-        <div class="playback" role="group" [attr.aria-label]="model().playback.label | tr">
-          <div class="playback-label">
-            <strong>{{ model().playback.label | tr }}</strong>
-            <span>{{ parameterText(sweep().parameter, values()[sweep().parameter.key]) }}</span>
-          </div>
-          <div class="playback-actions">
-            <button type="button" class="quiet-button" (click)="rewind()" [disabled]="loading()">{{ 'Rewind' | tr }}</button>
-            <button type="button" class="play-button" (click)="togglePlayback()" [disabled]="loading() || !!error()">
-              {{ playing() ? 'Pause' : 'Play' | tr }}
-            </button>
-          </div>
-        </div>
         <div class="sliders">
           @for (parameter of model().parameters; track parameter.key) {
             <div class="parameter">
@@ -151,6 +136,14 @@
               <div class="range-labels" aria-hidden="true">
                 <span>{{ parameterText(parameter, parameter.min) }}</span><span>{{ parameterText(parameter, parameter.max) }}</span>
               </div>
+              @if (parameter.key === sweep().parameter.key) {
+                <div class="playback-actions" role="group" [attr.aria-label]="model().playback.label | tr">
+                  <button type="button" class="quiet-button" (click)="rewind()" [disabled]="loading()">{{ 'Rewind' | tr }}</button>
+                  <button type="button" class="play-button" (click)="togglePlayback()" [disabled]="loading() || !!error()">
+                    {{ playing() ? 'Pause' : 'Play' | tr }}
+                  </button>
+                </div>
+              }
             </div>
           }
         </div>
@@ -163,23 +156,38 @@
           </div>
         </div>
       </section>
+    </ng-template>
 
-      <div class="simulation-views">
-        @if (sectionKind(); as device) {
-          <device-section [kind]="device" [result]="reading()" [error]="error()"></device-section>
-        } @else if (quantumKind(); as quantum) {
-          <quantum-view [kind]="quantum" [result]="reading()" [error]="error()"></quantum-view>
-        } @else if (model().id === 'diffusion') {
-          <diffusion-view [result]="reading()" [error]="error()"></diffusion-view>
-        } @else if (circuitKind(); as circuit) {
-          <circuit-view [kind]="circuit" [result]="reading()" [error]="error()"></circuit-view>
-        }
-        <section class="plot panel" aria-labelledby="plot-heading" [attr.aria-busy]="loading()">
+    <div class="workbench-bench">
+      <div class="workbench-views" [class.workbench-split]="selectedView === 'split'">
+        <div class="workbench-toolbar">
+          <div class="workbench-switch" role="group" [attr.aria-label]="'Simulation view' | tr">
+            @for (mode of workbenchViews; track mode.value) {
+              @if (mode.value !== 'split' || splitAvailable()) {
+                <button type="button" [attr.aria-pressed]="selectedView === mode.value"
+                  (click)="requestedView.set(mode.value)">{{ mode.label | tr }}</button>
+              }
+            }
+          </div>
+          @if (compactWorkbench()) {
+            <button type="button" class="csv-button" aria-haspopup="dialog" (click)="openParameters()">{{ 'Parameters' | tr }}</button>
+          }
+        </div>
+        <div class="workbench-model" [hidden]="selectedView === 'plot' || selectedView === 'guide'">
+          @if (sectionKind(); as device) {
+            <device-section [kind]="device" [result]="reading()" [error]="error()"></device-section>
+          } @else if (quantumKind(); as quantum) {
+            <quantum-view [kind]="quantum" [result]="reading()" [error]="error()"></quantum-view>
+          } @else if (model().id === 'diffusion') {
+            <diffusion-view [result]="reading()" [error]="error()"></diffusion-view>
+          } @else if (circuitKind(); as circuit) {
+            <circuit-view [kind]="circuit" [result]="reading()" [error]="error()"></circuit-view>
+          }
+        </div>
+        <section class="plot panel" aria-labelledby="plot-heading" [attr.aria-busy]="loading()"
+          [hidden]="selectedView === 'model' || selectedView === 'guide'">
           <header class="panel-header plot-heading">
             <h2 id="plot-heading">{{ i18n.plotTitle(view()) }}</h2>
-            <button class="csv-button" type="button" (click)="download()" [disabled]="loading() || !samples()">
-              <span class="download-icon" aria-hidden="true"></span> {{ 'Download CSV' | tr }}
-            </button>
           </header>
           <div class="plot-options">
             <div class="view-group" role="group" [attr.aria-label]="'Plot quantity' | tr">
@@ -187,13 +195,15 @@
                 <button type="button" [attr.aria-pressed]="viewId() === plot.id" (click)="selectPlot(plot.id)">{{ plot.label | tr }}</button>
               }
             </div>
-            @if (reading(); as result) {
-              <span class="regime">{{ result.regime | tr }}</span>
+            @if (selectedView === 'plot' || sectionKind() || model().id === 'diffusion') {
+              @if (reading(); as result) {
+                <span class="regime">{{ result.regime | tr }}</span>
+              }
             }
           </div>
 
           @if (samples(); as data) {
-            <div class="plot-tools" role="group" [attr.aria-label]="'Compare and measure runs' | tr">
+            <div class="plot-tools" role="group" [attr.aria-label]="'Plot tools' | tr">
               <button type="button" class="csv-button" (click)="pinRun()" [disabled]="loading()">
                 {{ pinnedRun() ? 'Replace pinned run' : 'Pin current run' | tr }}
               </button>
@@ -203,6 +213,9 @@
               <button type="button" class="csv-button plot-toggle" [attr.aria-pressed]="measuring()"
                 (click)="measuring.set(!measuring())">{{ 'Plot cursors' | tr }}</button>
               <button type="button" class="csv-button" (click)="sendToNotebook()" [disabled]="!currentExperiment()">{{ 'Send to Notebook' | tr }}</button>
+              <button class="csv-button" type="button" (click)="download()" [disabled]="loading()">
+                <span class="download-icon" aria-hidden="true"></span> {{ 'Download CSV' | tr }}
+              </button>
             </div>
             @if (pinnedRun(); as pinned) {
               <details class="pinned-settings">
@@ -226,11 +239,13 @@
               [yRange]="fluxRange()"></lab-chart>
             @if (reading(); as result) {
               @if (model().id === 'pn') {
-                <div class="plot-key" [attr.aria-label]="'Depletion region breakdown' | tr">
-                  <span><i class="swatch depletion-swatch"></i> {{ 'Depletion region' | tr }}</span>
-                  <span>{{ 'p-side' | tr }} <strong>{{ format(result.metrics['xp']) }} µm</strong></span>
-                  <span>{{ 'n-side' | tr }} <strong>{{ format(result.metrics['xn']) }} µm</strong></span>
-                </div>
+                @if (selectedView === 'plot') {
+                  <div class="plot-key" [attr.aria-label]="'Depletion region breakdown' | tr">
+                    <span><i class="swatch depletion-swatch"></i> {{ 'Depletion region' | tr }}</span>
+                    <span>{{ 'p-side' | tr }} <strong>{{ format(result.metrics['xp']) }} µm</strong></span>
+                    <span>{{ 'n-side' | tr }} <strong>{{ format(result.metrics['xn']) }} µm</strong></span>
+                  </div>
+                }
               } @else if (model().id === 'mosfet') {
                 <div class="plot-key">
                   <span><i class="swatch marker-swatch"></i> {{ 'Operating point' | tr }}</span>
@@ -253,6 +268,16 @@
                   }
                   <span>{{ 'Barrier height' | tr }} <strong>{{ format(values()['height']) }} eV</strong></span>
                 </div>
+              } @else if (viewId() === 'amplifierOutput') {
+                <div class="plot-key">
+                  <span><i class="swatch reference-swatch"></i> {{ 'Gate voltage' | tr }}</span>
+                  <span><i class="swatch current-swatch"></i> {{ 'Drain voltage' | tr }}</span>
+                </div>
+              } @else if (viewId() === 'drudeCycle') {
+                <div class="plot-key">
+                  <span><i class="swatch reference-swatch"></i> {{ 'Electric field' | tr }}</span>
+                  <span><i class="swatch current-swatch"></i> {{ 'Conventional current' | tr }}</span>
+                </div>
               } @else if (viewId() === 'concentration') {
                 <div class="plot-key">
                   <span><i class="swatch reference-swatch"></i> {{ 'Initial pulse' | tr }}</span>
@@ -271,31 +296,48 @@
             </div>
           }
         </section>
+        @if (selectedView === 'guide') {
+          <section class="lesson">
+            <div class="guide-overview panel">
+              <h2>{{ model().approximation | tr }}</h2>
+              <p class="description">{{ i18n.modelText('overview', model().id, model().description) }}</p>
+            </div>
+            <div class="prompt panel">
+              <h2>{{ 'Try an experiment' | tr }}</h2>
+              <p>{{ i18n.modelText('exercise', model().id, model().exercise) }}</p>
+            </div>
+            <details class="panel notes" open>
+              <summary>{{ 'Model equations and assumptions' | tr }}</summary>
+              <div class="notes-body">
+                <p class="equation">{{ model().equation }}</p>
+                <p>{{ i18n.modelText('notes', model().id, model().notes) }}</p>
+                @let check = referenceCheck();
+                <p><strong>{{ 'Reference check' | tr }}</strong> · {{ check.metricInfo.name | tr }}
+                  ≈ {{ check.expected }} {{ check.metricInfo.unit }}</p>
+                <button type="button" class="csv-button" (click)="loadReferenceCheck()">{{ 'Load reference settings' | tr }}</button>
+                <a [href]="model().source.url" target="_blank" rel="noopener noreferrer">{{ model().source.title }}</a>
+              </div>
+            </details>
+          </section>
+        }
       </div>
+      @if (compactWorkbench()) {
+        <dialog #parameterDrawer class="parameter-drawer" aria-labelledby="parameters"
+          (click)="$event.target === parameterDrawer && closeParameters()">
+          <ng-container [ngTemplateOutlet]="parameterPanel"></ng-container>
+        </dialog>
+      } @else {
+        <ng-container [ngTemplateOutlet]="parameterPanel"></ng-container>
+      }
     </div>
 
-    @for (entry of [model()]; track entry.id) {
-      <nano-parameter-sweep [model]="entry" [values]="values()"></nano-parameter-sweep>
-    }
-
-    <section class="lesson">
-      <div class="prompt panel">
-        <h2>{{ 'Try an experiment' | tr }}</h2>
-        <p>{{ i18n.modelText('exercise', model().id, model().exercise) }}</p>
-      </div>
-      <details class="panel notes">
-        <summary>{{ 'Model equations and assumptions' | tr }}</summary>
-        <div class="notes-body">
-          <p class="equation">{{ model().equation }}</p>
-          <p>{{ i18n.modelText('notes', model().id, model().notes) }}</p>
-          @let check = referenceCheck();
-          <p><strong>{{ 'Reference check' | tr }}</strong> · {{ check.metricInfo.name | tr }}
-            ≈ {{ check.expected }} {{ check.metricInfo.unit }}</p>
-          <button type="button" class="csv-button" (click)="loadReferenceCheck()">{{ 'Load reference settings' | tr }}</button>
-          <a [href]="model().source.url" target="_blank" rel="noopener noreferrer">{{ model().source.title }}</a>
-        </div>
-      </details>
-    </section>
+    <div class="workbench-extras">
+      <nano-saved-experiments [current]="currentExperiment()" [modelTitle]="i18n.t(model().title)"
+        [restoring]="restoring()" (reopen)="restoreExperiment($event)"></nano-saved-experiments>
+      @for (entry of [model()]; track entry.id) {
+        <nano-parameter-sweep [model]="entry" [values]="values()"></nano-parameter-sweep>
+      }
+    </div>
   </div>
   }
 </main>

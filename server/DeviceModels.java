@@ -76,8 +76,146 @@ final class DeviceModels {
             case "rc-filter" -> rcFilter(parameters);
             case "nand" -> nand(parameters);
             case "mems" -> accelerometer(parameters);
+            case "sram" -> sram(parameters);
+            case "common-source" -> commonSource(parameters);
+            case "drude" -> drude(parameters);
+            case "strain-bridge" -> strainBridge(parameters);
             default -> throw new IllegalArgumentException("Unknown model");
         };
+    }
+
+    private static Simulation sram(Map<String, String> p) {
+        double supply = value(p, "supply", 0.8, 1.5);
+        double operation = value(p, "operation", 0, 2);
+        double initial = value(p, "initialBit", 0, 1);
+        double data = value(p, "writeBit", 0, 1);
+        double strength = value(p, "access", 0.1, 2);
+        double time = value(p, "time", 0, 12);
+        if (operation != Math.rint(operation) || initial != Math.rint(initial) || data != Math.rint(data)) {
+            throw new IllegalArgumentException("Choose a whole-number SRAM mode and bit value.");
+        }
+        boolean read = operation == 1;
+        boolean write = operation == 2;
+        double conductance = operation == 0 ? 0 : 3 * strength; // µA/V
+        double q = initial * supply, qb = (1 - initial) * supply;
+        double bl = write ? data * supply : supply;
+        double blb = write ? (1 - data) * supply : supply;
+        double[] times = positions(0, 12);
+        double[] qTrace = new double[times.length], qbTrace = new double[times.length], difference = new double[times.length];
+        double sampleStep = times[1] - times[0];
+        double step = sampleStep / 5;
+        // Integrate both storage nodes and the bitlines between plot samples.
+        for (int i = 0; i < times.length; i++) {
+            qTrace[i] = q;
+            qbTrace[i] = qb;
+            difference[i] = bl - blb;
+            if (i == times.length - 1) break;
+            for (int substep = 0; substep < 5; substep++) {
+                double leftAccess = conductance * (bl - q);
+                double rightAccess = conductance * (blb - qb);
+                double qCurrent = inverterNetCurrent(q, qb, supply) + leftAccess;
+                double qbCurrent = inverterNetCurrent(qb, q, supply) + rightAccess;
+                q = Math.max(0, Math.min(supply, q + step * qCurrent / 1.5));
+                qb = Math.max(0, Math.min(supply, qb + step * qbCurrent / 1.5));
+                if (read) {
+                    bl -= step * leftAccess / 12;
+                    blb -= step * rightAccess / 12;
+                }
+            }
+        }
+        // The elapsed-time slider uses samples on the same 0.05 ns grid.
+        double sample = time / sampleStep;
+        int left = Math.min((int) sample, times.length - 2);
+        double offset = Math.max(0, Math.min(1, sample - left));
+        q = qTrace[left] + offset * (qTrace[left + 1] - qTrace[left]);
+        qb = qbTrace[left] + offset * (qbTrace[left + 1] - qbTrace[left]);
+        double bitline = difference[left] + offset * (difference[left + 1] - difference[left]);
+        return new Simulation(Map.of("q", q, "qb", qb, "bitline", bitline,
+                                     "qRatio", q / supply, "qbRatio", qb / supply, "wordLine", operation == 0 ? 0.0 : 1.0,
+                                     "bitlineRatio", bitline / supply),
+            Map.of("sramQ", new Plot(times, qTrace), "sramQb", new Plot(times, qbTrace),
+                   "sramBitline", new Plot(times, difference)),
+            write ? "Write" : read ? "Read" : "Hold");
+    }
+
+    private static double inverterNetCurrent(double output, double input, double supply) {
+        return drainCurrent(supply - input, supply - output, 0.3, 12)
+             - drainCurrent(input, output, 0.3, 12);
+    }
+
+    private static Simulation commonSource(Map<String, String> p) {
+        double supply = value(p, "supply", 1.8, 8);
+        double bias = value(p, "gateBias", 0.2, 2.4);
+        double resistance = value(p, "drainLoad", 1, 24); // kΩ
+        double amplitude = value(p, "swing", 0, 0.8);
+        double phase = value(p, "phase", 0, 360);
+        double threshold = 0.55;
+        double beta = 0.8; // mA/V²; mA × kΩ = V.
+        DoubleUnaryOperator gate = angle -> bias + amplitude * Math.sin(Math.toRadians(angle));
+        DoubleUnaryOperator output = input -> {
+            double low = 0, high = supply;
+            for (int i = 0; i < 42; i++) {
+                double drain = (low + high) / 2;
+                if (resistance * drainCurrent(input, drain, threshold, beta) + drain > supply) high = drain;
+                else low = drain;
+            }
+            return (low + high) / 2;
+        };
+        double input = gate.applyAsDouble(phase);
+        double drain = output.applyAsDouble(input);
+        double quiescent = output.applyAsDouble(bias);
+        double overdrive = Math.max(0, bias - threshold);
+        double gain = -resistance * beta * Math.min(overdrive, quiescent)
+            / (1 + resistance * beta * Math.max(0, overdrive - quiescent));
+        double[] angles = positions(0, 360);
+        return new Simulation(Map.of("drain", drain, "input", input, "quiescent", quiescent, "gain", gain,
+                                     "drainRatio", drain / supply, "gateRatio", input / 3.2,
+                                     "channel", Math.min(1, Math.max(0, input - threshold) / 2.65)),
+            Map.of("amplifierOutput", evaluate(angles, angle -> output.applyAsDouble(gate.applyAsDouble(angle)), 1),
+                   "amplifierInput", evaluate(angles, gate, 1),
+                   "amplifierTransfer", evaluate(positions(-0.6, 3.2), output, 1)),
+            input <= threshold ? "Cutoff" : drain < input - threshold ? "Triode" : "Saturation");
+    }
+
+    private static Simulation drude(Map<String, String> p) {
+        double frequency = value(p, "frequency", 0, 60);
+        double tau = value(p, "relaxation", 1, 80) * 1e-15;
+        double density = value(p, "carrierDensity", 0.05, 8) * 1e28;
+        double mass = value(p, "mass", 0.1, 3) * M_E;
+        double phase = value(p, "phase", 0, 360);
+        double dc = density * Q * Q * tau / mass / 1e6; // MS/m
+        double frequencyScale = 2 * Math.PI * 1e12 * tau;
+        DoubleUnaryOperator real = f -> dc / (1 + square(f * frequencyScale));
+        DoubleUnaryOperator quadrature = f -> real.applyAsDouble(f) * f * frequencyScale;
+        double lag = Math.atan(frequencyScale * frequency);
+        double response = Math.cos(lag);
+        double[] frequencies = positions(0, 60), angles = positions(0, 360);
+        DoubleUnaryOperator current = angle -> response * Math.cos(Math.toRadians(angle) - lag);
+        return new Simulation(Map.of("real", real.applyAsDouble(frequency), "quadrature", quadrature.applyAsDouble(frequency),
+                                     "lag", Math.toDegrees(lag), "field", Math.cos(Math.toRadians(phase)),
+                                     "currentRatio", current.applyAsDouble(phase), "response", response),
+            Map.of("drudeReal", evaluate(frequencies, real, 1), "drudeQuadrature", evaluate(frequencies, quadrature, 1),
+                   "drudeCycle", evaluate(angles, current, 1),
+                   "drudeField", evaluate(angles, angle -> Math.cos(Math.toRadians(angle)), 1)),
+            frequency * frequencyScale < 1 ? "Scattering-dominated" : "Inertia-dominated");
+    }
+
+    private static Simulation strainBridge(Map<String, String> p) {
+        double strain = value(p, "strain", -3000, 3000);
+        double excitation = value(p, "excitation", 0.5, 10);
+        double gauge = value(p, "gaugeResistance", 100, 1000);
+        double factor = value(p, "gaugeFactor", 1, 5);
+        double left = excitation / 2;
+        DoubleUnaryOperator resistance = microstrain -> gauge * (1 + factor * microstrain * 1e-6);
+        DoubleUnaryOperator right = microstrain -> excitation * resistance.applyAsDouble(microstrain)
+            / (gauge + resistance.applyAsDouble(microstrain));
+        DoubleUnaryOperator output = microstrain -> 1000 * (right.applyAsDouble(microstrain) - left);
+        double[] strains = positions(-3000, 3000);
+        return new Simulation(Map.of("resistance", resistance.applyAsDouble(strain), "bridgeOutput", output.applyAsDouble(strain),
+                                     "ratio", output.applyAsDouble(strain) / excitation,
+                                     "strainRatio", strain / 3000, "right", right.applyAsDouble(strain), "left", left),
+            Map.of("strainOutput", evaluate(strains, output, 1), "strainResistance", evaluate(strains, resistance, 1)),
+            strain > 0 ? "Tension" : strain < 0 ? "Compression" : "Balanced");
     }
 
     private static Simulation accelerometer(Map<String, String> p) {

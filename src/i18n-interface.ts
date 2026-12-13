@@ -13,6 +13,11 @@ Calculating¦Izračunavanje¦Berechnung läuft¦Calcul en cours¦Calculando¦В�
 Simulation unavailable¦Simulacija nije dostupna¦Simulation nicht verfügbar¦Simulation indisponible¦Simulación no disponible¦Симуляция недоступна¦模拟不可用
 Java solver connected¦Java proračun povezan¦Java-Rechenkern verbunden¦Solveur Java connecté¦Motor Java conectado¦Вычислитель Java подключён¦Java 求解器已连接
 Simulation results¦Rezultati simulacije¦Simulationsergebnisse¦Résultats de simulation¦Resultados de simulación¦Результаты моделирования¦模拟结果
+Simulation view¦Prikaz simulacije¦Simulationsansicht¦Vue de simulation¦Vista de simulación¦Вид симуляции¦模拟视图
+Model¦Model¦Modell¦Modèle¦Modelo¦Модель¦模型
+Plot¦Grafik¦Diagramm¦Graphique¦Gráfica¦График¦曲线¦Graf
+Split view¦Podeljeni prikaz¦Geteilte Ansicht¦Vue partagée¦Vista dividida¦Разделённый вид¦分屏视图¦Podijeljeni prikaz
+Guide¦Vodič¦Anleitung¦Guide¦Guía¦Руководство¦指南
 Parameters¦Parametri¦Parameter¦Paramètres¦Parámetros¦Параметры¦参数
 Parameter¦Parametar¦Parameter¦Paramètre¦Parámetro¦Параметр¦参数
 Reset¦Vrati početno stanje¦Zurücksetzen¦Réinitialiser¦Restablecer¦Сбросить¦重置
@@ -23,6 +28,7 @@ Presets¦Zadata podešavanja¦Voreinstellungen¦Préréglages¦Ajustes predefini
 Simulation plot¦Grafik simulacije¦Simulationsdiagramm¦Graphique de simulation¦Gráfica de simulación¦График моделирования¦模拟曲线¦Graf simulacije
 Download CSV¦Preuzmi CSV¦CSV herunterladen¦Télécharger le CSV¦Descargar CSV¦Скачать CSV¦下载 CSV
 Plot quantity¦Veličina na grafiku¦Diagrammgröße¦Grandeur représentée¦Magnitud representada¦Величина на графике¦绘图量¦Veličina na grafu
+Plot tools¦Alati za grafik¦Diagrammwerkzeuge¦Outils du graphique¦Herramientas de gráfica¦Инструменты графика¦绘图工具¦Alati za graf
 Compare and measure runs¦Uporedi i izmeri simulacije¦Simulationen vergleichen und messen¦Comparer et mesurer les simulations¦Comparar y medir simulaciones¦Сравнить и измерить результаты¦比较和测量模拟结果¦Usporedi i izmjeri simulacije
 Pin current run¦Zakači trenutni rezultat¦Aktuellen Lauf anheften¦Épingler le résultat actuel¦Fijar el resultado actual¦Закрепить текущий результат¦固定当前结果¦Prikvači trenutačni rezultat
 Replace pinned run¦Zameni zakačeni rezultat¦Angehefteten Lauf ersetzen¦Remplacer le résultat épinglé¦Reemplazar el resultado fijado¦Заменить закреплённый результат¦替换固定结果¦Zamijeni prikvačeni rezultat

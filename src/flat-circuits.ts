@@ -22,6 +22,15 @@ function outputLevel(d: Diagram, from: XY, value: number) {
   d.label('VOUT', 483, 206, tone.green);
 }
 
+function verticalResistor(d: Diagram, x: number, top: number, bottom: number, color: string, width = 8) {
+  const points: XY[] = [[x, top]];
+  for (let i = 1; i < 8; i++) {
+    points.push([x + (i % 2 ? -width : width), top + (bottom - top) * i / 8]);
+  }
+  points.push([x, bottom]);
+  d.path(points, color, 3);
+}
+
 const circuitDiagrams: Record<CircuitKind, CircuitDiagram> = {
   schottky(d, { metrics: m }) {
     d.box(78, 60, 96, 103, '#9aabba', 5);
@@ -296,6 +305,92 @@ const circuitDiagrams: Record<CircuitKind, CircuitDiagram> = {
       d.arrow([468 - 30 * sign, 32], [468 + 22 * sign, 32], tone.amber);
     }
     d.label('a = ' + formatNumber(acceleration) + ' g', 468, 16);
+  },
+  sram(d, { metrics: m }) {
+    const wordLine = m['wordLine'];
+    d.path([[112, 39], [448, 39]], wordLine ? tone.amber : tone.wire, wordLine ? 4 : 2);
+    d.label('WL', 280, 20, tone.amber);
+    d.path([[112, 39], [112, 80]], tone.amber, 2);
+    d.path([[448, 39], [448, 80]], tone.amber, 2);
+    for (const side of [-1, 1]) {
+      const x = 280 + side * 168;
+      const node = 280 + side * 96;
+      const line = 280 + side * 224;
+      const voltage = side < 0 ? m['q'] : m['qb'];
+      const ratio = side < 0 ? m['qRatio'] : m['qbRatio'];
+      const color = side < 0 ? tone.green : tone.blue;
+      d.path([[line, 53], [line, 183]], tone.wire, 3);
+      d.label(side < 0 ? 'BL' : 'BL̅', line, 38);
+      d.path([[line, 96], [x + 16 * side, 96], [x - 16 * side, 96], [node, 96]], tone.wire);
+      d.path([[x - 16, 96], [x + 16, 96]], wordLine ? tone.amber : tone.wire, wordLine ? 5 : 2);
+      d.circle(node, 96, 5, color);
+      d.path([[node, 96], [node, 128]], color, 2);
+      const gate = node - side * 36;
+      d.path([[gate, 111], [gate, 145], [node - side * 4, 128]], color, 2, '#241d31');
+      d.circle(node - side * 2, 128, 4, color, true);
+      const feedback = side < 0 ? 161 : 78;
+      d.path([[node, 96], [node, feedback], [280 - side * 54, feedback], [280 - side * 54, 128], [280 - side * 60, 128]], color, 1.5);
+      d.box(node - 30, 178, 60, 9, tone.grid, 3);
+      d.box(node - 30, 178, 60 * ratio, 9, color, 3);
+      d.label((side < 0 ? 'Q' : 'Q̅') + ' = ' + formatNumber(voltage) + ' V', node, 202, color);
+    }
+    d.label('ΔVBL = ' + formatNumber(m['bitline']) + ' V', 280, 218);
+  },
+  'common-source'(d, { metrics: m }) {
+    d.label('VDD', 280, 20);
+    d.path([[280, 29], [280, 42]], tone.wire);
+    verticalResistor(d, 280, 42, 92, tone.amber);
+    d.label('RD', 309, 67, tone.amber);
+    d.path([[280, 92], [280, 131], [280, 181]], tone.wire);
+    switchSymbol(d, 280, 149, m['channel'], tone.blue, 'NMOS');
+    d.path([[261, 181], [299, 181]], tone.wire, 2);
+    d.path([[267, 188], [293, 188]], tone.wire, 2);
+    d.path([[273, 195], [287, 195]], tone.wire, 2);
+    d.path([[140, 149], [264, 149]], tone.pink, 2);
+    d.circle(140, 149, 5, tone.pink);
+    d.path([[280, 111], [418, 111]], tone.green, 2);
+    d.circle(280, 111, 5, tone.green);
+    d.circle(418, 111, 5, tone.green);
+    d.label('VG = ' + formatNumber(m['input']) + ' V', 107, 126, tone.pink);
+    d.label('VD = ' + formatNumber(m['drain']) + ' V', 438, 86, tone.green);
+    d.box(77, 169, 110, 9, tone.grid, 4);
+    d.box(77, 169, 110 * fraction(m['gateRatio']), 9, tone.pink, 4);
+    d.box(373, 131, 110, 9, tone.grid, 4);
+    d.box(373, 131, 110 * m['drainRatio'], 9, tone.green, 4);
+  },
+  drude(d, { metrics: m }) {
+    d.box(99, 66, 362, 95, '#33284a', 8);
+    const current = m['currentRatio'];
+    for (let i = 0; i < 18; i++) {
+      d.circle(125 + (i % 6) * 57 - 19 * current, 86 + Math.floor(i / 6) * 27, 5, tone.blue);
+    }
+    const field = m['field'];
+    if (Math.abs(field) > 0.04) d.arrow([280, 44], [280 + 126 * field, 44], tone.amber, 3);
+    if (Math.abs(current) > 0.04) d.arrow([280, 185], [280 + 126 * current, 185], tone.green, 3);
+    d.label('E/E₀ = ' + formatNumber(field), 280, 19, tone.amber);
+    d.label('J/(σ₀E₀) = ' + formatNumber(current), 280, 213, tone.green);
+  },
+  'strain-bridge'(d, { metrics: m }) {
+    d.label('VEX', 280, 17);
+    d.path([[155, 53], [155, 35], [405, 35], [405, 53]], tone.wire, 2);
+    d.path([[155, 178], [155, 201], [405, 201], [405, 178]], tone.wire, 2);
+    d.path([[155, 90], [155, 141]], tone.wire, 2);
+    d.path([[405, 90], [405, 119]], tone.wire, 2);
+    d.path([[405, 119], [405, 141]], tone.wire, 2);
+    verticalResistor(d, 155, 53, 90, tone.blue);
+    verticalResistor(d, 405, 53, 90, tone.blue);
+    verticalResistor(d, 155, 141, 178, tone.blue);
+    verticalResistor(d, 405, 141, 178, tone.amber, 8 + 4 * m['strainRatio']);
+    const color = m['bridgeOutput'] < 0 ? tone.pink : tone.green;
+    d.path([[155, 119], [248, 119]], color, 2);
+    d.path([[312, 119], [405, 119]], color, 2);
+    d.circle(155, 119, 4, color);
+    d.circle(405, 119, 4, color);
+    d.circle(280, 119, 29, color, true);
+    d.label('VOUT', 280, 119, color);
+    d.label(formatNumber(m['bridgeOutput']) + ' mV', 280, 163, color);
+    d.label(formatNumber(m['resistance']) + ' Ω', 475, 159, tone.amber);
+    d.label('0 V', 280, 218);
   },
 };
 

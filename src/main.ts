@@ -1,4 +1,5 @@
-import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DeviceSection } from './device-section';
 import { CircuitView } from './circuit-view';
@@ -23,9 +24,11 @@ interface PinnedRun {
   result: Result;
 }
 
+type WorkbenchView = 'model' | 'plot' | 'split' | 'guide';
+
 @Component({
   selector: 'nano-lab',
-  imports: [LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, SavedExperiments, ParameterSweep, TrPipe],
+  imports: [NgTemplateOutlet, LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, SavedExperiments, ParameterSweep, TrPipe],
   templateUrl: './lab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -48,6 +51,18 @@ class NanoLab {
     return [...groups].map(([category, entries]) => ({ category, entries }));
   });
   readonly model = signal(models[0]);
+  readonly compactWorkbench = signal(false);
+  readonly splitAvailable = signal(false);
+  readonly requestedView = signal<WorkbenchView | null>(null);
+  readonly workbenchView = computed<WorkbenchView>(() => {
+    const requested = this.requestedView();
+    if (requested && (requested !== 'split' || this.splitAvailable())) return requested;
+    return this.splitAvailable() ? 'split' : 'model';
+  });
+  readonly workbenchViews: readonly { value: WorkbenchView; label: string }[] = [
+    { value: 'model', label: 'Model' }, { value: 'plot', label: 'Plot' },
+    { value: 'split', label: 'Split view' }, { value: 'guide', label: 'Guide' },
+  ];
   readonly values = signal(defaults(models[0]));
   readonly viewId = signal(models[0].views[0].id);
   readonly reading = signal<Result | null>(null);
@@ -60,6 +75,7 @@ class NanoLab {
   readonly restoredPositions = signal<CursorPositions | undefined>(undefined);
   private readonly chart = viewChild<LabChart>('experimentChart');
   private readonly sidebarCatalog = viewChild<ElementRef<HTMLElement>>('sidebarCatalog');
+  private readonly parameterDrawer = viewChild<ElementRef<HTMLDialogElement>>('parameterDrawer');
   readonly currentExperiment = computed<ExperimentState | null>(() => {
     if (this.loading() || this.playing() || this.restoring() || !this.reading()) return null;
     const pinned = this.pinnedRun();
@@ -110,7 +126,15 @@ class NanoLab {
     }
     return undefined;
   });
-  readonly reference = computed(() => this.viewId() === 'concentration' ? this.reading()?.plots['initial'] : undefined);
+  readonly reference = computed(() => {
+    const plots = this.reading()?.plots;
+    switch (this.viewId()) {
+      case 'concentration': return plots?.['initial'];
+      case 'amplifierOutput': return plots?.['amplifierInput'];
+      case 'drudeCycle': return plots?.['drudeField'];
+      default: return undefined;
+    }
+  });
   readonly fluxRange = computed<readonly [number, number] | undefined>(() => {
     const limit = Math.max(this.reading()?.metrics['fluxLimit'] ?? 0, this.pinnedRun()?.result.metrics['fluxLimit'] ?? 0);
     return this.viewId() === 'flux' && limit ? [-limit, limit] : undefined;
@@ -161,6 +185,20 @@ class NanoLab {
 
   constructor() {
     this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.closeNotebook());
+    const destroy = inject(DestroyRef);
+    const compact = window.matchMedia('(max-width: 760px)');
+    const split = window.matchMedia('(min-width: 1080px)');
+    const resizeWorkbench = () => {
+      this.compactWorkbench.set(compact.matches);
+      this.splitAvailable.set(split.matches);
+    };
+    resizeWorkbench();
+    compact.addEventListener('change', resizeWorkbench);
+    split.addEventListener('change', resizeWorkbench);
+    destroy.onDestroy(() => {
+      compact.removeEventListener('change', resizeWorkbench);
+      split.removeEventListener('change', resizeWorkbench);
+    });
     afterRenderEffect({
       mixedReadWrite: () => {
         this.model();
@@ -184,6 +222,7 @@ class NanoLab {
     const next = models.find(model => model.id === id)!;
     this.saved.set(this.model().id, this.values());
     this.model.set(next);
+    this.requestedView.set(null);
     this.values.set(this.saved.get(id) ?? defaults(next));
     this.restoredPositions.set(undefined);
     this.viewId.set(next.views[0].id);
@@ -194,6 +233,7 @@ class NanoLab {
 
   openNotebook() {
     if (this.notebookOpen()) return;
+    this.closeParameters();
     this.restoredPositions.set(this.chart()?.cursorPositions());
     this.pause();
     this.notebookVisited.set(true);
@@ -205,6 +245,14 @@ class NanoLab {
     if (!this.notebookOpen()) return;
     this.notebookOpen.set(false);
     window.scrollTo(0, 0);
+  }
+
+  openParameters() {
+    this.parameterDrawer()?.nativeElement.showModal();
+  }
+
+  closeParameters() {
+    this.parameterDrawer()?.nativeElement.close();
   }
 
   reset() {
@@ -220,6 +268,7 @@ class NanoLab {
 
   loadReferenceCheck() {
     this.applyPreset(this.referenceCheck().inputs);
+    this.requestedView.set(null);
     window.scrollTo(0, 0);
   }
 
@@ -275,6 +324,7 @@ class NanoLab {
       clearTimeout(this.timer);
       this.timer = undefined;
       this.model.set(models.find(model => model.id === state.modelId)!);
+      this.requestedView.set(this.splitAvailable() ? 'split' : 'plot');
       this.selectPlot(state.plotId);
       this.values.set(state.values);
       const pins = new Map(this.pinnedRuns());
@@ -414,6 +464,8 @@ class NanoLab {
   }
 
   parameterText(parameter: Parameter, value: number) {
+    const choice = parameter.choices?.[value - parameter.min];
+    if (choice) return this.i18n.t(choice);
     if (parameter.logarithmic) {
       const exponent = Math.floor(value);
       const base = (10 ** (value - exponent)).toLocaleString('en', { maximumFractionDigits: 2 });

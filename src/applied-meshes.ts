@@ -27,6 +27,10 @@ export function appliedCircuitValues(kind: AppliedKind, { metrics: m }: Result):
     case 'rc-filter': return [m['linearGain'], m['phase'], m['frequencyExponent'], m['amplitude'] / 5];
     case 'nand': return [m['pA'], m['pB'], m['nA'], m['nB'], m['outputRatio']];
     case 'mems': return [m['offsetRatio'], m['gap']];
+    case 'sram': return [m['qRatio'], m['qbRatio'], m['wordLine'], m['bitlineRatio']];
+    case 'common-source': return [Math.max(0, m['gateRatio']), m['drainRatio'], m['channel']];
+    case 'drude': return [m['field'], m['currentRatio']];
+    case 'strain-bridge': return [m['strainRatio'], Math.tanh(m['bridgeOutput'] / 10)];
   }
 }
 
@@ -74,6 +78,12 @@ export function createAppliedMesh(kind: AppliedKind) {
     mesh.material.emissive.setHex(tint);
     mesh.material.emissiveIntensity = brightness;
   };
+
+  function voltagePost(post: Mesh<BufferGeometry, MeshStandardMaterial>, voltage: number, tint: number) {
+    post.scale.y = 0.08 + 1.72 * voltage;
+    post.position.y = -0.54 + post.scale.y / 2;
+    illuminate(post, tint, 0.75 * voltage);
+  }
 
   let phase = 0;
   function advance(seconds: number, rate: number) {
@@ -433,6 +443,108 @@ export function createAppliedMesh(kind: AppliedKind) {
           }
           points.needsUpdate = true;
         });
+        return false;
+      };
+      break;
+    }
+    case 'sram': {
+      board(6.7, 4.5);
+      const branches = [-1, 1].map(side => {
+        const x = side * 1.12;
+        const tint = side < 0 ? mint : blue;
+        strip(metal, side * 2.65, 0, 0.14, 3.8);
+        strip(metal, (x + side * 2.65) / 2, 0, 1.52, 0.15);
+        strip(metal, x, 0, 0.16, 3.15);
+        box(pink, [x, -0.4, -1.15], [0.64, 0.31, 0.55]);
+        box(blue, [x, -0.4, 1.15], [0.64, 0.31, 0.55]);
+        rod(tint, [x, -0.35, 0.12 * side], [-x, -0.35, 0.84 * side]);
+        return {
+          tint, data: box(tint, [x, 0, 0], [0.42, 1, 0.42]),
+          access: box(amber, [side * 2, -0.34, 0], [0.52, 0.4, 0.66]),
+        };
+      });
+      const wordLine = box(amber, [0, -0.44, -1.8], [4.65, 0.18, 0.13]);
+      const sense = dot(mint, 0.15);
+      sense.position.set(0, -0.27, 1.64);
+      update = ([q, qb, word, difference]) => {
+        branches.forEach(({ tint, data, access }, i) => {
+          voltagePost(data, i === 0 ? q : qb, tint);
+          illuminate(access, amber, word * 0.85);
+        });
+        const tint = difference < 0 ? blue : mint;
+        sense.position.x = difference * 1.7;
+        sense.material.color.setHex(tint);
+        illuminate(sense, tint, Math.abs(difference));
+        illuminate(wordLine, amber, 0.8 * word);
+        return false;
+      };
+      break;
+    }
+    case 'common-source': {
+      board(6.5, 4.1);
+      strip(metal, -1.55, 0.47, 2.51, 0.13);
+      strip(metal, 1.43, -0.49, 2.49, 0.13);
+      strip(metal, 0.4, -1.05, 0.13, 1.46);
+      const resistor = box(amber, [0.4, -0.36, -1.11], [0.62, 0.43, 1.24]);
+      box(violet, [0, -0.42, 0], [1.21, 0.38, 1.06]);
+      const channel = box(blue, [0.18, -0.19, 0], [0.57, 0.10, 0.92]);
+      const gate = box(pink, [-2.44, 0, 0.47], [0.38, 1, 0.38]);
+      const drain = box(mint, [2.47, 0, -0.49], [0.38, 1, 0.38]);
+      update = ([gateVoltage, drainVoltage, open]) => {
+        voltagePost(gate, gateVoltage, pink);
+        voltagePost(drain, drainVoltage, mint);
+        channel.scale.x = 0.06 + 0.64 * open;
+        illuminate(channel, blue, open);
+        illuminate(resistor, amber, 0.62 * (1 - drainVoltage));
+        return false;
+      };
+      break;
+    }
+    case 'drude': {
+      board(6.6, 4.5);
+      box(violet, [0, -0.37, 0], [5.62, 0.58, 2.71]);
+      const electrons = Array.from({ length: 24 }, () => dot(blue, 0.097));
+      const arrows = [amber, mint].map((tint, i) => {
+        const z = i === 0 ? -1.57 : 1.57;
+        return { z, shaft: box(tint, [0, 0.48, z], [1, 0.09, 0.09]),
+          head: shape(cone, tint, [0, 0.48, z], [0.17, 0.34, 0.17]) };
+      });
+      update = ([field, current]) => {
+        electrons.forEach((electron, i) => {
+          electron.position.set(-2.22 + (i % 8) * 0.63 - 0.27 * current, 0.08, -0.85 + Math.floor(i / 8) * 0.85);
+          illuminate(electron, blue, 0.4 + 0.4 * Math.abs(current));
+        });
+        arrows.forEach(({ z, shaft, head }, i) => {
+          const length = 2.21 * (i === 0 ? field : current);
+          shaft.visible = head.visible = Math.abs(length) > 0.1;
+          shaft.scale.x = Math.abs(length);
+          shaft.position.x = length / 2;
+          head.rotation.z = -Math.sign(length) * Math.PI / 2;
+          head.position.set(length, 0.48, z);
+        });
+        return false;
+      };
+      break;
+    }
+    case 'strain-bridge': {
+      board(6.4, 4.85);
+      strip(metal, 0, -1.75, 3.9, 0.16);
+      strip(metal, 0, 1.75, 3.9, 0.16);
+      for (const x of [-1.63, 1.63]) strip(metal, x, 0, 0.13, 3.5);
+      const gauge = box(amber, [1.63, -0.38, 0.91], [0.59, 0.37, 1.15]);
+      for (const [x, z] of [[-1.63, -0.91], [-1.63, 0.91], [1.63, -0.91]]) {
+        box(blue, [x, -0.38, z], [0.59, 0.37, 1.15]);
+      }
+      strip(metal, 0, 0, 3.25, 0.14);
+      const meter = box(violet, [0, -0.25, 0], [1.48, 0.56, 0.69]);
+      const pointer = dot(mint, 0.14);
+      update = ([strain, signal]) => {
+        gauge.scale.z = 1.15 + 0.36 * strain;
+        illuminate(gauge, amber, 0.2 + 0.66 * Math.abs(strain));
+        const tint = signal < 0 ? pink : mint;
+        illuminate(meter, tint, 0.7 * Math.abs(signal));
+        pointer.position.set(0.61 * signal, 0.1, 0);
+        pointer.material.color.setHex(tint);
         return false;
       };
       break;

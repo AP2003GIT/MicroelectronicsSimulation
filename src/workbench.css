@@ -1,0 +1,120 @@
+.workspace.workbench {
+  padding-block: 22px;
+  --workbench-raised: #1e1c2a;
+}
+
+.workbench .workspace-title { gap: 9px; margin-bottom: 18px; }
+.workbench .experiment-meta { justify-content: space-between; }
+.workbench .status { font-size: var(--type-xs); color: var(--muted); }
+.workbench .status-error { color: var(--error); }
+.workbench h1 { font-size: clamp(1.45rem, 2.4vw, 2rem); text-wrap: wrap; }
+.workbench .metric-row { margin-bottom: 14px; }
+.workbench .metric h2 { text-wrap: wrap; }
+.workbench .metric p { font-size: clamp(1.125rem, 2vw, 1.375rem); }
+
+.workbench-bench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(222px, 24%);
+  gap: 12px;
+  align-items: start;
+}
+
+.workbench-views { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start; }
+.workbench-views.workbench-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workbench-toolbar {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 8px;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--shell);
+}
+
+.workbench-switch { display: flex; flex-wrap: wrap; gap: 0 4px; }
+.workbench-switch button {
+  min-inline-size: 64px;
+  max-inline-size: 100%;
+  padding: 6px 12px;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--type-sm);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.workbench-switch button:hover { background: var(--surface); color: var(--text); }
+.workbench-switch button[aria-pressed='true'] {
+  border-block-end-color: var(--accent);
+  background: var(--workbench-raised);
+  color: var(--text);
+}
+.workbench-switch button:focus-visible { outline-offset: -3px; }
+
+.workbench .plot, .workbench .workbench-model :is(.circuit-panel, .cross-section, .quantum-panel, .cloud-panel) { padding: 12px; }
+.workbench :is(.panel-header h2, .guide-overview h2) { font-size: var(--type-base); text-wrap: wrap; }
+.workbench .plot-options { justify-content: flex-start; margin-block: 10px 8px; }
+.workbench .plot-tools { gap: 4px; margin-bottom: 8px; }
+.workbench .plot-tools button { font-size: var(--type-xs); padding-inline: 7px; }
+.workbench .workbench-model :is(.circuit-key, .circuit-note, .quantum-key, .quantum-note, .cloud-key, .cloud-note) { font-size: var(--type-xs); }
+.workbench .workbench-split .chart-frame canvas { height: clamp(200px, 20vw, 248px); }
+.workbench .workbench-model .model-surface { height: clamp(225px, 29vw, 362px); }
+.workbench .workbench-split .workbench-model .model-surface { height: 290px; }
+.workbench .workbench-split nano-flat-view canvas { max-height: 290px; object-fit: contain; }
+.workbench .workbench-model .junction-stage { padding-block: 24px; }
+.workbench .workbench-model .junction-wafer { height: 96px; }
+.workbench .workbench-model .junction-scale { text-align: center; }
+.workbench .workbench-model .junction-scale span:first-child { text-align: start; }
+
+.workbench-bench > .parameters { position: sticky; top: 12px; }
+.workbench .parameters { padding: 12px; }
+.parameter-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.workbench .sliders { gap: 12px; }
+.workbench .preset-list { gap: 4px; }
+.workbench .preset { font-size: var(--type-xs); }
+
+.workbench .lesson { margin: 0; gap: 8px; }
+.guide-overview { padding: 16px; }
+.guide-overview .description { margin-top: 8px; }
+.workbench .notes-body a { margin-inline-start: 12px; }
+.workbench .notes-body { overflow-wrap: anywhere; }
+.workbench-extras { display: grid; margin-block-start: 12px; gap: 8px; }
+.workbench-extras .experiment-library, .workbench-extras .parameter-sweep { margin: 0; }
+.workbench-extras .experiment-library:not([open]) { border-color: var(--border); background: var(--surface); }
+.workbench-extras .experiment-library:not([open]) > summary { width: auto; padding: 12px 16px; color: var(--text); }
+
+.parameter-drawer {
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: min(65dvh, 530px);
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--section-radius) var(--section-radius) 0 0;
+  overscroll-behavior: contain;
+}
+.parameter-drawer::backdrop { background: #0a081458; }
+.workbench .parameter-drawer .parameters { padding: 0 16px 16px; border: 0; border-radius: 0; }
+.parameter-drawer header { position: sticky; top: 0; z-index: 1; padding-block: 8px; background: var(--surface); }
+
+@media (min-width: 761px) {
+  .workbench-extras { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+@media (min-width: 1024px) {
+  .workbench :is(.plot-tools button, .playback-actions button, .preset) { min-height: 36px; }
+}
+@media (max-width: 760px) {
+  .workspace.workbench { padding-block: 14px; }
+  .workbench-bench { grid-template-columns: minmax(0, 1fr); }
+  .workbench-toolbar { position: sticky; top: 0; z-index: 2; padding-inline: 0; }
+  .workbench-switch button { min-inline-size: 0; padding-inline: 8px; }
+  .workbench .notes-body a { display: flex; width: fit-content; margin-inline-start: 0; }
+}

@@ -38,6 +38,7 @@ export interface Parameter {
   initial: number;
   unit: string;
   logarithmic?: boolean;
+  choices?: readonly string[];
 }
 
 export interface Model {

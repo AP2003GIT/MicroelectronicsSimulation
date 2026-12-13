@@ -272,7 +272,8 @@ export class LabChart {
     const right = width - this.right;
     const [xMin, xMax] = this.domain();
     const pinnedY = pinned?.y ?? [];
-    const [yMin, yMax] = yRange ?? [Math.min(0, ...samples.y, ...pinnedY), Math.max(0, ...samples.y, ...pinnedY)];
+    const referenceY = reference?.y ?? [];
+    const [yMin, yMax] = yRange ?? [Math.min(0, ...samples.y, ...pinnedY, ...referenceY), Math.max(0, ...samples.y, ...pinnedY, ...referenceY)];
     const yStep = this.tickStep(yMax - yMin || 1);
     const low = Math.floor(yMin / yStep) * yStep;
     const high = (Math.ceil(yMax / yStep) || (yMin === 0 ? 5 : 0)) * yStep;
