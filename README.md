@@ -1,6 +1,6 @@
 # NanoLab
 
-NanoLab is a personal project for exploring microelectronics and nanoelectronics. It includes 25 interactive simulations covering semiconductor devices, carrier transport, quantum mechanics, optics, and circuits.
+NanoLab is a personal project for exploring microelectronics and nanoelectronics. It includes 26 interactive simulations covering semiconductor devices, carrier transport, quantum mechanics, optics, circuits, and MEMS sensors.
 
 Move a voltage slider to see a PN junction’s depletion region change, or adjust a quantum well’s width to see how its energy and wavefunction respond. Plots, animated cross-sections, and 3D views show different aspects of the same model. Each simulation includes a short guided experiment and notes on the equations and assumptions it uses.
 

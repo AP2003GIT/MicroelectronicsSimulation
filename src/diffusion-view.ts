@@ -1,27 +1,23 @@
-import { TrPipe } from './i18n';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { DeviceModel3d } from './device-model-3d';
+import { I18n, TrPipe } from './i18n';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { DIFFUSION_WINDOW_UM } from './device-geometry';
 import { formatNumber, type Result } from './models';
+import { SceneViews } from './scene-views';
 
 @Component({
   selector: 'diffusion-view',
-  imports: [TrPipe, DeviceModel3d],
+  imports: [TrPipe, SceneViews],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="panel cloud-panel" aria-labelledby="cloud-view-heading">
       <header class="panel-header">
-        <h2 id="cloud-view-heading">{{ '3D carrier cloud' | tr }}</h2>
+        <h2 id="cloud-view-heading">{{ 'Carrier diffusion' | tr }}</h2>
         @if (result(); as data) {
           <span class="regime">t = {{ format(data.metrics['time']) }} ns</span>
         }
       </header>
       @if (result(); as data) {
-        @defer (on immediate) {
-          <device-model-3d kind="diffusion" [result]="data" [description]="description()"></device-model-3d>
-        } @placeholder {
-          <p class="cloud-empty">{{ 'Loading the 3D view…' | tr }}</p>
-        }
+        <nano-scene-views kind="diffusion" [result]="data" [description]="description()"></nano-scene-views>
         <div class="cloud-key">
           <span><i class="cloud-dot" aria-hidden="true"></i> {{ 'Excess carriers' | tr }}</span>
           <span><i class="cloud-line" aria-hidden="true"></i> {{ 'Current concentration' | tr }}</span>
@@ -48,13 +44,15 @@ import { formatNumber, type Result } from './models';
   `,
 })
 export class DiffusionView {
+  private readonly i18n = inject(I18n);
   readonly result = input<Result | null>(null);
   readonly error = input('');
   readonly format = formatNumber;
   readonly windowUm = DIFFUSION_WINDOW_UM;
   readonly description = computed(() => {
     const metrics = this.result()?.metrics;
-    if (!metrics) return 'Carrier cloud';
-    return `Carrier cloud at ${this.format(metrics['time'])} nanoseconds. Pulse width in micrometers: ${this.format(metrics['spread'])}. ${this.format(metrics['remaining'])} percent of carriers remain.`;
+    const title = this.i18n.t('Carrier diffusion');
+    if (!metrics) return title;
+    return `${title}. t = ${this.format(metrics['time'])} ns. ${this.i18n.t('Pulse width σ')}: ${this.format(metrics['spread'])} µm. ${this.i18n.t('Carriers remaining')}: ${this.format(metrics['remaining'])}%.`;
   });
 }

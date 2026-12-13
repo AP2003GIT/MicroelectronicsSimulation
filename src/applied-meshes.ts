@@ -26,6 +26,7 @@ export function appliedCircuitValues(kind: AppliedKind, { metrics: m }: Result):
     case 'quantum-dot': return [m['radius'], m['mode']];
     case 'rc-filter': return [m['linearGain'], m['phase'], m['frequencyExponent'], m['amplitude'] / 5];
     case 'nand': return [m['pA'], m['pB'], m['nA'], m['nB'], m['outputRatio']];
+    case 'mems': return [m['offsetRatio'], m['gap']];
   }
 }
 
@@ -399,6 +400,40 @@ export function createAppliedMesh(kind: AppliedKind) {
         output.position.y = -0.52 + output.scale.y / 2;
         illuminate(output, mint, 0.55 * level);
         return true;
+      };
+      break;
+    }
+    case 'mems': {
+      board(6.6, 4.7);
+      const proofMass = box(violet, [0, -0.11, 0], [2.0, 0.74, 1.72]);
+      const electrodes = [-1, 1].map(side => box(blue, [side * 2.05, -0.11, 0], [0.28, 0.74, 2.45]));
+      const springs = [-1, 1].map(side => {
+        box(metal, [0, -0.31, side * 2.01], [0.92, 0.32, 0.35]);
+        const geometry = new BufferGeometry();
+        const points = new Float32BufferAttribute(new Float32Array(12 * 3), 3);
+        geometry.setAttribute('position', points);
+        const material = new LineBasicMaterial({ color: amber });
+        const spring = new Line(geometry, material);
+        spring.frustumCulled = false;
+        group.add(spring);
+        geometries.push(geometry);
+        materials.push(material);
+        return { side, points };
+      });
+      update = ([offsetRatio, restGap]) => {
+        const gap = 0.44 + restGap * 0.21;
+        const offset = offsetRatio * gap;
+        proofMass.position.x = offset;
+        electrodes.forEach((electrode, index) => { electrode.position.x = (index * 2 - 1) * (1.14 + gap); });
+        springs.forEach(({ side, points }) => {
+          for (let index = 0; index < points.count; index++) {
+            const progress = index / (points.count - 1);
+            const zigzag = index === 0 || index === points.count - 1 ? 0 : (index % 2 ? 0.21 : -0.21);
+            points.setXYZ(index, offset * (1 - progress) + zigzag, 0, side * (0.86 + 0.98 * progress));
+          }
+          points.needsUpdate = true;
+        });
+        return false;
       };
       break;
     }

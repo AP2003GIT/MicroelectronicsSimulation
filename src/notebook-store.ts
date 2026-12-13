@@ -51,13 +51,14 @@ export class NotebookStore {
     }
   }
 
-  async create() {
-    if (this.busy()) return;
+  async create(title = '') {
+    if (this.busy()) return false;
     this.busy.set(true);
     try {
-      if (!(await this.save())) return;
-      this.start({ version: 1, id: crypto.randomUUID(), title: '', items: [], strokes: [] });
+      if (!(await this.save())) return false;
+      this.start({ version: 1, id: crypto.randomUUID(), title, items: [], strokes: [] });
       this.schedule();
+      return true;
     } finally {
       this.busy.set(false);
     }

@@ -1,3 +1,5 @@
+import type { ExperimentState } from './experiment-state';
+
 export const PAPER_WIDTH = 760;
 export const PAPER_HEIGHT = 1020;
 export const PAPER_BACKGROUND = '#fffdf8';
@@ -27,6 +29,7 @@ export interface TextItem extends PaperItem {
 export interface ImageItem extends PaperItem {
   kind: 'image';
   source: string;
+  snapshot?: { title: string; state: ExperimentState };
 }
 
 export interface Stroke {

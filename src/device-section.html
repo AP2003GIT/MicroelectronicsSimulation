@@ -11,7 +11,7 @@
   </header>
 
   <div class="view-group device-view-switch" role="group" [attr.aria-label]="'Device view' | tr">
-    <button type="button" [attr.aria-pressed]="!show3d()" (click)="selectView(false)">{{ 'Cross-section' | tr }}</button>
+    <button type="button" [attr.aria-pressed]="!show3d()" (click)="selectView(false)">{{ '2D cross-section' | tr }}</button>
     <button type="button" [attr.aria-pressed]="show3d()" (click)="selectView(true)">{{ '3D view' | tr }}</button>
   </div>
 
@@ -26,7 +26,7 @@
   @if (junction(); as pn) {
     <figure class="device-figure">
       @if (!show3d()) {
-      <div class="device-stage junction-stage" role="img" [attr.aria-label]="'Cross-section. ' + description()">
+      <div class="device-stage junction-stage" role="img" [attr.aria-label]="description()">
         <div class="junction-material-labels" aria-hidden="true">
           <span>{{ 'p-type silicon' | tr }}</span><span>{{ 'n-type silicon' | tr }}</span>
         </div>
@@ -55,7 +55,7 @@
   } @else if (transistor(); as mos) {
     <figure class="device-figure">
       @if (!show3d()) {
-      <div class="device-stage mos-stage" role="img" [attr.aria-label]="'Cross-section. ' + description()">
+      <div class="device-stage mos-stage" role="img" [attr.aria-label]="description()">
         <div class="mos-stack" aria-hidden="true">
           <div class="mos-terminals">
             <span class="mos-terminal">{{ 'Source' | tr }}</span><span class="mos-gate">{{ 'Gate' | tr }}</span><span class="mos-terminal">{{ 'Drain' | tr }}</span>
@@ -85,7 +85,7 @@
   } @else if (capacitor(); as cap) {
     <figure class="device-figure">
       @if (!show3d()) {
-        <div class="device-stage" role="img" [attr.aria-label]="'Cross-section. ' + description()">
+        <div class="device-stage" role="img" [attr.aria-label]="description()">
           <div class="cap-stack" aria-hidden="true">
             <div class="cap-gate">{{ 'Gate' | tr }}</div>
             <div class="cap-oxide" [style.height.px]="4 + cap.oxideNm * 0.45"></div>
@@ -112,7 +112,7 @@
   } @else if (bipolar(); as bjt) {
     <figure class="device-figure">
       @if (!show3d()) {
-        <div class="device-stage" role="img" [attr.aria-label]="'Cross-section. ' + description()">
+        <div class="device-stage" role="img" [attr.aria-label]="description()">
           <div class="bjt-stack" aria-hidden="true">
             <div class="bjt-layer bjt-emitter"><span>{{ 'n⁺ emitter' | tr }}</span></div>
             <div class="bjt-layer bjt-base"><span>{{ 'p-type base' | tr }}</span></div>

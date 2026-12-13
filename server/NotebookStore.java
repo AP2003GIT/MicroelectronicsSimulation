@@ -18,13 +18,26 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 final class NotebookStore {
-    private static final String ROUTE = "/api/notebook";
-    private static final String EXTENSION = ".paper";
-    private static final int MAX_PAPER_BYTES = 12 * 1024 * 1024;
     private static final Pattern ID = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final Pattern LOCAL_HOST = Pattern.compile("(?:127\\.0\\.0\\.1|localhost)(?::[0-9]{1,5})?");
 
-    private final Path directory = notebookDirectory();
+    private final boolean experiments;
+    private final String route;
+    private final String extension;
+    private final String item;
+    private final int maxBytes;
+    private final Path directory;
+
+    NotebookStore(boolean experiments) {
+        this.experiments = experiments;
+        route = experiments ? "/api/experiments" : "/api/notebook";
+        extension = experiments ? ".experiment" : ".paper";
+        item = experiments ? "experiment" : "paper";
+        maxBytes = experiments ? 32 * 1024 : 12 * 1024 * 1024;
+        directory = libraryDirectory(experiments);
+    }
+
+    String route() { return route; }
 
     private record PaperInfo(String id, String title, long updatedAt, String revision) {
         String json() {
@@ -37,40 +50,41 @@ final class NotebookStore {
         }
     }
 
-    private static Path notebookDirectory() {
-        String override = System.getenv("NANOLAB_NOTEBOOK_DIR");
+    private static Path libraryDirectory(boolean experiments) {
+        String override = System.getenv(experiments ? "NANOLAB_EXPERIMENTS_DIR" : "NANOLAB_NOTEBOOK_DIR");
         if (override != null && !override.isBlank()) return Path.of(override).toAbsolutePath().normalize();
         String local = System.getenv("LOCALAPPDATA");
+        String folder = experiments ? "Experiments" : "Notebook";
         return local == null || local.isBlank()
-            ? Path.of(System.getProperty("user.home"), ".nanolab", "Notebook")
-            : Path.of(local, "NanoLab", "Notebook");
+            ? Path.of(System.getProperty("user.home"), ".nanolab", folder)
+            : Path.of(local, "NanoLab", folder);
     }
 
     void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             exchange.getResponseHeaders().set("Cache-Control", "no-store");
             if (!fromLocalApp(exchange)) {
-                LabServer.error(exchange, 403, "Open Notebook from the NanoLab app.");
+                LabServer.error(exchange, 403, experiments ? "Open Saved experiments from the NanoLab app." : "Open Notebook from the NanoLab app.");
                 return;
             }
             try {
                 String path = exchange.getRequestURI().getPath();
                 String method = exchange.getRequestMethod();
-                if (path.equals(ROUTE)) {
+                if (path.equals(route)) {
                     if (method.equals("GET")) list(exchange);
                     else methodNotAllowed(exchange, "GET");
                     return;
                 }
-                if (!path.startsWith(ROUTE + "/")) {
-                    LabServer.error(exchange, 404, "Paper not found.");
+                if (!path.startsWith(route + "/")) {
+                    notFound(exchange);
                     return;
                 }
-                String id = path.substring(ROUTE.length() + 1);
+                String id = path.substring(route.length() + 1);
                 if (!ID.matcher(id).matches()) {
-                    LabServer.error(exchange, 404, "Paper not found.");
+                    notFound(exchange);
                     return;
                 }
-                Path file = directory.resolve(id + EXTENSION);
+                Path file = directory.resolve(id + extension);
                 switch (method) {
                     case "GET" -> read(exchange, id, file);
                     case "PUT" -> save(exchange, id, file);
@@ -78,13 +92,17 @@ final class NotebookStore {
                     default -> methodNotAllowed(exchange, "GET, PUT, DELETE");
                 }
             } catch (NoSuchFileException exception) {
-                LabServer.error(exchange, 404, "Paper not found.");
+                notFound(exchange);
             } catch (IllegalArgumentException exception) {
-                LabServer.error(exchange, 400, "The paper request is invalid.");
+                LabServer.error(exchange, 400, "The " + item + " request is invalid.");
             } catch (IOException exception) {
-                LabServer.error(exchange, 500, "NanoLab could not access the notebook on this device.");
+                LabServer.error(exchange, 500, experiments ? "NanoLab could not access saved experiments." : "NanoLab could not access the notebook on this device.");
             }
         }
+    }
+
+    private void notFound(HttpExchange exchange) throws IOException {
+        LabServer.error(exchange, 404, experiments ? "Experiment not found." : "Paper not found.");
     }
 
     private static boolean fromLocalApp(HttpExchange exchange) {
@@ -100,10 +118,10 @@ final class NotebookStore {
     private void list(HttpExchange exchange) throws IOException {
         Files.createDirectories(directory);
         var papers = new ArrayList<PaperInfo>();
-        try (var entries = Files.newDirectoryStream(directory, "*" + EXTENSION)) {
+        try (var entries = Files.newDirectoryStream(directory, "*" + extension)) {
             for (Path file : entries) {
                 String name = file.getFileName().toString();
-                String id = name.substring(0, name.length() - EXTENSION.length());
+                String id = name.substring(0, name.length() - extension.length());
                 if (!ID.matcher(id).matches() || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue;
                 try (var input = new DataInputStream(Files.newInputStream(file))) {
                     papers.add(readInfo(input, id));
@@ -120,12 +138,12 @@ final class NotebookStore {
         return new PaperInfo(id, input.readUTF(), input.readLong(), input.readUTF());
     }
 
-    private static void read(HttpExchange exchange, String id, Path file) throws IOException {
+    private void read(HttpExchange exchange, String id, Path file) throws IOException {
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new NoSuchFileException(id);
         try (var input = new DataInputStream(Files.newInputStream(file))) {
             PaperInfo paper = readInfo(input, id);
-            byte[] content = input.readNBytes(MAX_PAPER_BYTES + 1);
-            if (content.length > MAX_PAPER_BYTES) throw new IOException("Paper is too large");
+            byte[] content = input.readNBytes(maxBytes + 1);
+            if (content.length > maxBytes) throw new IOException("Saved document is too large");
             exchange.getResponseHeaders().set("ETag", paper.etag());
             LabServer.respond(exchange, 200, "application/json; charset=utf-8", content);
         }
@@ -134,23 +152,23 @@ final class NotebookStore {
     private void save(HttpExchange exchange, String id, Path file) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.matches("(?i)application/json(?:;.*)?")) {
-            LabServer.error(exchange, 415, "Send the paper as JSON.");
+            LabServer.error(exchange, 415, "Send the " + item + " as JSON.");
             return;
         }
         String title = LabServer.parseQuery(exchange.getRequestURI().getRawQuery())
             .getOrDefault("title", "").replaceAll("\\p{Cntrl}", "").strip();
-        if (title.isEmpty()) title = "Untitled paper";
+        if (title.isEmpty()) title = "Untitled " + item;
         if (title.length() > 80) {
             LabServer.error(exchange, 400, "Use a title of 80 characters or fewer.");
             return;
         }
-        byte[] content = exchange.getRequestBody().readNBytes(MAX_PAPER_BYTES + 1);
-        if (content.length > MAX_PAPER_BYTES) {
-            LabServer.error(exchange, 413, "This paper is full. Try removing an image or creating another paper.");
+        byte[] content = exchange.getRequestBody().readNBytes(maxBytes + 1);
+        if (content.length > maxBytes) {
+            LabServer.error(exchange, 413, experiments ? "This experiment is too large." : "This paper is full. Try removing an image or creating another paper.");
             return;
         }
         if (content.length < 2 || content[0] != '{' || content[content.length - 1] != '}') {
-            LabServer.error(exchange, 400, "The paper payload must be a JSON object.");
+            LabServer.error(exchange, 400, "The " + item + " payload must be a JSON object.");
             return;
         }
         change(exchange, id, file, title, content);
@@ -170,7 +188,8 @@ final class NotebookStore {
             boolean matches = existing == null ? content != null && "*".equals(headers.getFirst("If-None-Match"))
                 : existing.etag().equals(headers.getFirst("If-Match"));
             if (!matches) {
-                LabServer.error(exchange, 412, "This paper changed in another window. Save your edits as a copy to keep them.");
+                LabServer.error(exchange, 412, experiments ? "This experiment changed in another window."
+                    : "This paper changed in another window. Save your edits as a copy to keep them.");
                 return;
             }
             if (content == null) {
@@ -204,9 +223,9 @@ final class NotebookStore {
         }
     }
 
-    private static void methodNotAllowed(HttpExchange exchange, String allow) throws IOException {
+    private void methodNotAllowed(HttpExchange exchange, String allow) throws IOException {
         exchange.getResponseHeaders().set("Allow", allow);
-        LabServer.error(exchange, 405, "Choose a supported notebook action.");
+        LabServer.error(exchange, 405, "Choose a supported " + (experiments ? "experiment" : "notebook") + " action.");
     }
 
     private static void json(HttpExchange exchange, int status, String body) throws IOException {

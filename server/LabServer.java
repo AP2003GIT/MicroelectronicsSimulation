@@ -1,6 +1,7 @@
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -9,6 +10,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.concurrent.Executors;
 
 public final class LabServer {
@@ -16,7 +18,7 @@ public final class LabServer {
     private static final Set<String> MODELS = Set.of(
         "pn", "mosfet", "well", "diffusion", "tunneling", "moscap", "bjt",
         "schottky", "photodiode", "oscillator", "inverter", "led", "hall", "single-electron", "ring",
-        "zener", "varactor", "solar", "jfet", "thermistor", "four-probe", "thin-film", "quantum-dot", "rc-filter", "nand");
+        "zener", "varactor", "solar", "jfet", "thermistor", "four-probe", "thin-film", "quantum-dot", "rc-filter", "nand", "mems");
     private static final Path FRONTEND = Path.of("dist", "nanolab", "browser").toAbsolutePath().normalize();
 
     public static void main(String[] args) throws IOException {
@@ -43,11 +45,78 @@ public final class LabServer {
     static HttpServer start(int port, boolean embeddedFrontend) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.createContext("/api/simulations/", LabServer::simulate);
-        server.createContext("/api/notebook", new NotebookStore()::handle);
+        server.createContext("/api/sweeps/", LabServer::sweep);
+        for (boolean experiments : new boolean[]{false, true}) {
+            var store = new NotebookStore(experiments);
+            server.createContext(store.route(), store::handle);
+        }
         server.createContext("/", exchange -> serveFrontend(exchange, embeddedFrontend));
         server.setExecutor(Executors.newFixedThreadPool(4));
         server.start();
         return server;
+    }
+
+    private static void sweep(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            if (!exchange.getRequestMethod().equals("GET")) {
+                exchange.getResponseHeaders().set("Allow", "GET");
+                error(exchange, 405, "Use GET to run a sweep.");
+                return;
+            }
+            String model = exchange.getRequestURI().getPath().substring("/api/sweeps/".length());
+            if (!MODELS.contains(model)) {
+                error(exchange, 404, "Unknown model.");
+                return;
+            }
+            try {
+                var parameters = parseQuery(exchange.getRequestURI().getRawQuery());
+                String key = parameters.remove("sweepParameter");
+                if (key == null || !parameters.containsKey(key)) throw new IllegalArgumentException("Choose a model parameter to sweep.");
+                BigDecimal start = sweepNumber(parameters.remove("sweepStart"));
+                BigDecimal end = sweepNumber(parameters.remove("sweepEnd"));
+                BigDecimal step = sweepNumber(parameters.remove("sweepStep"));
+                if (step.signum() <= 0) throw new IllegalArgumentException("Sweep step must be greater than zero.");
+                BigDecimal distance = end.subtract(start);
+                BigDecimal intervals = distance.abs().divideToIntegralValue(step);
+                if (intervals.compareTo(BigDecimal.valueOf(200)) > 0) throw new IllegalArgumentException("A sweep is limited to 201 readings.");
+
+                // Check that the solver reads the swept key without duplicating its model parameter definitions.
+                class SweepParameters extends HashMap<String, String> {
+                    boolean keyUsed;
+                    SweepParameters() { super(parameters); }
+                    @Override public String get(Object name) {
+                        if (key.equals(name)) keyUsed = true;
+                        return super.get(name);
+                    }
+                }
+                var rowParameters = new SweepParameters();
+                var rows = new StringJoiner(",", "[", "]");
+                BigDecimal increment = distance.signum() < 0 ? step.negate() : step;
+                if (distance.abs().remainder(step).signum() != 0) {
+                    rowParameters.put(key, end.toPlainString());
+                    DeviceModels.simulate(model, rowParameters);
+                }
+                for (int index = 0; index <= intervals.intValueExact(); index++) {
+                    BigDecimal value = start.add(increment.multiply(BigDecimal.valueOf(index)));
+                    rowParameters.put(key, value.toPlainString());
+                    var result = DeviceModels.simulate(model, rowParameters);
+                    if (!rowParameters.keyUsed) throw new IllegalArgumentException("Choose a model parameter to sweep.");
+                    rows.add("{\"value\":" + value.toPlainString() + ",\"metrics\":" + result.metricsJson() + "}");
+                }
+                exchange.getResponseHeaders().set("Cache-Control", "no-store");
+                respond(exchange, 200, "application/json", rows.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (IllegalArgumentException exception) {
+                error(exchange, 400, exception.getMessage());
+            }
+        }
+    }
+
+    private static BigDecimal sweepNumber(String input) {
+        if (input != null && input.matches("[+-]?(?:\\d{1,16}(?:\\.\\d{0,16})?|\\.\\d{1,16})(?:[eE][+-]?\\d{1,2})?")) {
+            BigDecimal value = new BigDecimal(input);
+            if (Math.abs(value.scale()) <= 40) return value;
+        }
+        throw new IllegalArgumentException("Use finite decimal values for the sweep.");
     }
 
     private static void simulate(HttpExchange exchange) throws IOException {

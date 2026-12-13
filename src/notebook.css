@@ -55,3 +55,18 @@
   .paper-heading, .paper-toolbar { padding-inline: 8px; }
   .paper-hint { padding-inline: 8px; }
 }
+.snapshot-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px;
+}
+.paper-snapshots:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 12px 8px;
+}

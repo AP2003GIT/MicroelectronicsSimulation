@@ -2,6 +2,7 @@ import { Injectable, Pipe, inject, signal } from '@angular/core';
 import { interfaceMessages } from './i18n-interface';
 import { lessonMessages } from './i18n-lessons';
 import { modelMessages } from './i18n-models';
+import { workspaceMessages } from './i18n-workspace';
 
 export const languages = [
   { id: 'en', name: 'English' },
@@ -23,7 +24,7 @@ interface DesktopBridge extends EventTarget {
 
 const columns = { 'sr-Latn': 0, de: 1, fr: 2, es: 3, ru: 4, 'zh-Hans': 5, hr: 6 };
 const messages = new Map<string, string[]>();
-for (const row of [interfaceMessages, modelMessages, lessonMessages].join('\n').trim().split(/\r?\n/)) {
+for (const row of [interfaceMessages, modelMessages, lessonMessages, workspaceMessages].join('\n').trim().split(/\r?\n/)) {
   const [source, ...translations] = row.split('¦');
   if (source && translations.length) messages.set(source, translations);
 }
@@ -91,7 +92,7 @@ export class I18n {
     return source;
   }
 
-  modelText(kind: 'overview' | 'exercise', id: string, english: string) {
+  modelText(kind: 'overview' | 'exercise' | 'notes' | 'scene', id: string, english: string) {
     const key = kind + '.' + id;
     return this.locale() === 'en' || !messages.has(key) ? english : this.t(key);
   }

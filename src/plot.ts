@@ -1,4 +1,5 @@
 import { I18n, TrPipe } from './i18n';
+import type { CursorPositions } from './experiment-state';
 import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { formatNumber, type ChartView, type Samples } from './models';
 import { intervalReading, sampleAt } from './plot-measurements';
@@ -37,6 +38,7 @@ export class LabChart {
   readonly reference = input<Samples>();
   readonly pinned = input<Samples>();
   readonly measuring = input(false);
+  readonly restoredPositions = input<CursorPositions | undefined>();
   readonly yRange = input<readonly [number, number]>();
   readonly format = formatNumber;
   readonly domain = computed<readonly [number, number]>(() => {
@@ -82,6 +84,10 @@ export class LabChart {
   private drag?: { id: CursorId; pointer: number };
 
   constructor() {
+    effect(() => {
+      const restored = this.restoredPositions();
+      if (restored) this.anchors.set({ view: untracked(() => this.view()), positions: restored });
+    });
     effect(() => {
       if (!this.measuring()) return;
       const view = this.view();
@@ -201,7 +207,48 @@ export class LabChart {
     this.anchors.set({ view, positions: { ...positions, [id]: Math.min(max, Math.max(min, x)) } });
   }
 
-  private render(width: number) {
+  cursorPositions(): CursorPositions | undefined {
+    const points = this.measurements()?.points;
+    return points ? { A: points[0].x, B: points[1].x } : undefined;
+  }
+
+  snapshot(title: string, settings: readonly string[]): HTMLCanvasElement {
+    const width = 1000;
+    const height = 295;
+    const chart = document.createElement('canvas');
+    this.render(width, chart, height, 1);
+    const view = this.view();
+    const reads = this.measurements()?.points.map(point => {
+      const live = this.i18n.t('Live') + ' ' + this.format(point.live);
+      const pinned = this.pinned() ? '  ·  ' + this.i18n.t('Pinned') + ' ' + this.format(point.pinned) : '';
+      return point.id + '  ·  ' + this.i18n.t(view.x) + ' ' + this.format(point.x) + '  ·  ' + live + pinned;
+    }) ?? [];
+    const output = document.createElement('canvas');
+    output.width = width;
+    output.height = height + 134 + (settings.length + reads.length) * 23;
+    const ctx = output.getContext('2d')!;
+    ctx.fillStyle = '#1e162e';
+    ctx.fillRect(0, 0, output.width, output.height);
+    ctx.fillStyle = '#f5e9ff';
+    ctx.font = 'bold 24px "Segoe UI", sans-serif';
+    ctx.fillText(title, 22, 38, width - 44);
+    ctx.font = '17px "Segoe UI", sans-serif';
+    ctx.fillText(this.i18n.plotTitle(view), 22, 66, width - 44);
+    ctx.fillText(this.i18n.t(view.y), 22, 91, width - 44);
+    ctx.drawImage(chart, 0, 100);
+    ctx.fillText(this.i18n.t(view.x), 22, height + 123, width - 44);
+    ctx.fillStyle = liveColor;
+    ctx.fillText('━ ' + this.i18n.t('Live run'), 350, 91, 255);
+    if (this.pinned()) {
+      ctx.fillStyle = pinnedColor;
+      ctx.fillText('┄ ' + this.i18n.t('Pinned run'), 624, 91, 340);
+    }
+    ctx.fillStyle = '#e2d3f0';
+    [...reads, ...settings].forEach((line, index) => ctx.fillText(line, 22, height + 146 + index * 23, width - 44));
+    return output;
+  }
+
+  private render(width: number, canvas = this.canvas().nativeElement, height = canvas.clientHeight, dpr = window.devicePixelRatio || 1) {
     const samples = this.samples();
     const view = this.view();
     const band = this.band();
@@ -211,9 +258,6 @@ export class LabChart {
     const measurements = this.measurements();
     const cursor = measurements ? null : this.cursor();
     const yRange = this.yRange() ?? view.yRange;
-    const canvas = this.canvas().nativeElement;
-    const height = canvas.clientHeight;
-    const dpr = window.devicePixelRatio || 1;
     const pixelWidth = Math.round(width * dpr);
     const pixelHeight = Math.round(height * dpr);
     if (canvas.width !== pixelWidth) canvas.width = pixelWidth;

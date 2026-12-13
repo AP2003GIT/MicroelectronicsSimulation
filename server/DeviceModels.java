@@ -34,12 +34,16 @@ final class DeviceModels {
     }
 
     record Simulation(Map<String, Double> metrics, Map<String, Plot> plots, String regime) {
-        String json() {
+        String metricsJson() {
             var values = new StringJoiner(",", "{", "}");
             metrics.forEach((name, value) -> values.add("\"" + name + "\":" + value));
+            return values.toString();
+        }
+
+        String json() {
             var curves = new StringJoiner(",", "{", "}");
             plots.forEach((name, plot) -> curves.add("\"" + name + "\":" + plot.json()));
-            return "{\"metrics\":" + values + ",\"plots\":" + curves +
+            return "{\"metrics\":" + metricsJson() + ",\"plots\":" + curves +
                     ",\"regime\":\"" + regime + "\"}";
         }
     }
@@ -71,8 +75,32 @@ final class DeviceModels {
             case "quantum-dot" -> quantumDot(parameters);
             case "rc-filter" -> rcFilter(parameters);
             case "nand" -> nand(parameters);
+            case "mems" -> accelerometer(parameters);
             default -> throw new IllegalArgumentException("Unknown model");
         };
+    }
+
+    private static Simulation accelerometer(Map<String, String> p) {
+        double acceleration = value(p, "acceleration", -25, 25);
+        double mass = value(p, "proofMass", 0.5, 8) * 1e-9;
+        double stiffness = value(p, "stiffness", 0.25, 6);
+        double gap = value(p, "gap", 0.8, 5);
+        double stop = 0.7 * gap;
+        double displacementPerG = -mass * 9.80665 / stiffness * 1e6;
+        double freeDisplacement = displacementPerG * acceleration;
+        DoubleUnaryOperator displacement = g -> Math.max(-stop, Math.min(stop, displacementPerG * g));
+        double x = displacement.applyAsDouble(acceleration);
+        // 0.01 mm² plates, air permittivity, gaps in µm and capacitances in fF.
+        double capacitanceScale = EPS_0 * 1e13;
+        DoubleUnaryOperator differential = offset -> capacitanceScale / (gap - offset) - capacitanceScale / (gap + offset);
+        double[] sweep = positions(-25, 25);
+        return new Simulation(
+            Map.of("acceleration", acceleration, "displacement", x, "differential", differential.applyAsDouble(x),
+                "resonance", Math.sqrt(stiffness / mass) / (2 * Math.PI * 1000),
+                "offsetRatio", x / gap, "gap", gap, "leftGap", gap + x, "rightGap", gap - x),
+            Map.of("memsDisplacement", evaluate(sweep, displacement, 1),
+                "memsCapacitance", evaluate(sweep, g -> differential.applyAsDouble(displacement.applyAsDouble(g)), 1)),
+            Math.abs(freeDisplacement) >= stop ? "At travel stop" : "Free travel");
     }
 
     private static Simulation junction(Map<String, String> p) {

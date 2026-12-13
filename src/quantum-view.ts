@@ -1,32 +1,28 @@
-import { TrPipe } from './i18n';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { DeviceModel3d } from './device-model-3d';
+import { I18n, TrPipe } from './i18n';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import type { QuantumKind } from './device-geometry';
 import { formatNumber, type Result } from './models';
+import { SceneViews } from './scene-views';
 
 @Component({
   selector: 'quantum-view',
-  imports: [TrPipe, DeviceModel3d],
+  imports: [TrPipe, SceneViews],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="panel quantum-panel" aria-labelledby="quantum-view-heading">
       <header class="panel-header">
-        <h2 id="quantum-view-heading">{{ '3D wavefunction' | tr }}</h2>
+        <h2 id="quantum-view-heading">{{ 'Wavefunction' | tr }}</h2>
         @if (result(); as data) {
           <span class="regime">{{ data.regime | tr }}</span>
         }
       </header>
       @if (result(); as data) {
-        @defer (on immediate) {
-          <device-model-3d [kind]="kind()" [result]="data" [description]="description()"></device-model-3d>
-        } @placeholder {
-          <p class="quantum-empty">{{ 'Loading the 3D view…' | tr }}</p>
-        }
+        <nano-scene-views [kind]="kind()" [result]="data" [description]="description()"></nano-scene-views>
         <div class="quantum-key">
           <span><i aria-hidden="true"></i> {{ feature() | tr }} <strong>{{ region(data.metrics['regionWidth']) }}</strong></span>
           <span>{{ 'Horizontal axis: position x' | tr }}</span>
         </div>
-        <p class="quantum-note">{{ note() | tr }}</p>
+        <p class="quantum-note">{{ i18n.modelText('scene', kind(), note()) }}</p>
       } @else {
         <p class="quantum-empty">{{ error() || 'Calculating the wavefunction…' | tr }}</p>
       }
@@ -45,6 +41,7 @@ import { formatNumber, type Result } from './models';
   `,
 })
 export class QuantumView {
+  protected readonly i18n = inject(I18n);
   readonly kind = input.required<QuantumKind>();
   readonly result = input<Result | null>(null);
   readonly error = input('');
@@ -60,18 +57,20 @@ export class QuantumView {
   });
   readonly description = computed(() => {
     const result = this.result();
-    if (!result) return 'Quantum simulation';
+    if (!result) return this.i18n.t('3D wavefunction');
+    const regime = this.i18n.t(result.regime);
+    const nodes = this.i18n.t('Interior nodes') + ': ' + result.metrics['nodes'];
     const width = this.format(result.metrics['regionWidth']);
     if (this.kind() === 'well') {
-      return `Quantum well, ${width} nanometers wide. ${result.regime}. Interior nodes: ${result.metrics['nodes']}`;
+      return `${this.i18n.t('Quantum well')}. ${this.i18n.t('Well width')}: ${width} nm. ${regime}. ${nodes}.`;
     }
     if (this.kind() === 'oscillator') {
-      return `Quantum harmonic oscillator. ${result.regime}. Interior nodes: ${result.metrics['nodes']}. Classical turning points: plus or minus ${this.format(result.metrics['regionWidth'] / 2)} nanometers`;
+      return `${this.i18n.t('Quantum harmonic oscillator')}. ${regime}. ${nodes}. ${this.i18n.t('Classical turning points')}: ±${this.format(result.metrics['regionWidth'] / 2)} nm.`;
     }
-    return `Quantum tunneling, barrier ${width} nanometers wide. ${result.regime}. Transmission: ${this.format(result.metrics['transmission'])} percent`;
+    return `${this.i18n.t('Quantum tunneling')}. ${this.i18n.t('Barrier width')}: ${width} nm. ${regime}. ${this.i18n.t('Transmission')}: ${this.format(result.metrics['transmission'])}%.`;
   });
 
   region(width: number) {
-    return this.kind() === 'oscillator' ? '±' + this.format(width / 2) + ' nm' : '0 to ' + this.format(width) + ' nm';
+    return this.kind() === 'oscillator' ? '±' + this.format(width / 2) + ' nm' : '0–' + this.format(width) + ' nm';
   }
 }

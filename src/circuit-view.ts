@@ -1,9 +1,9 @@
-import { TrPipe } from './i18n';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { DeviceModel3d } from './device-model-3d';
+import { I18n, TrPipe } from './i18n';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { isAppliedKind, type CircuitKind } from './device-geometry';
 import { appliedModels } from './applied-models';
-import { formatNumber, type Result } from './models';
+import { formatNumber, models, type Result } from './models';
+import { SceneViews } from './scene-views';
 
 const sceneInfo = {
   schottky: {
@@ -45,26 +45,22 @@ const sceneInfo = {
 
 @Component({
   selector: 'circuit-view',
-  imports: [TrPipe, DeviceModel3d],
+  imports: [TrPipe, SceneViews],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="panel circuit-panel" aria-labelledby="circuit-scene-title">
       <header class="panel-header">
-        <h2 id="circuit-scene-title">3D {{ info().title | tr }}</h2>
+        <h2 id="circuit-scene-title">{{ info().title | tr }}</h2>
         @if (result(); as data) { <span class="regime">{{ data.regime | tr }}</span> }
       </header>
       @if (result(); as data) {
-        @defer (on immediate) {
-          <device-model-3d [kind]="kind()" [result]="data" [description]="description()"></device-model-3d>
-        } @placeholder {
-          <p class="circuit-empty">{{ 'Loading the 3D view…' | tr }}</p>
-        }
+        <nano-scene-views [kind]="kind()" [result]="data" [description]="description()" [(threeD)]="threeD"></nano-scene-views>
         <div class="circuit-key">
           @for (entry of info().keys; track entry[1]) {
             <span><i aria-hidden="true" [style.background]="entry[0]"></i>{{ entry[1] | tr }}</span>
           }
         </div>
-        <p class="circuit-note">{{ info().note | tr }}</p>
+        @if (threeD()) { <p class="circuit-note">{{ i18n.modelText('scene', kind(), info().note) }}</p> }
       } @else {
         <p class="circuit-empty">{{ error() || 'Calculating the device…' | tr }}</p>
       }
@@ -82,29 +78,23 @@ const sceneInfo = {
   `,
 })
 export class CircuitView {
+  protected readonly i18n = inject(I18n);
   readonly kind = input.required<CircuitKind>();
   readonly result = input<Result | null>(null);
   readonly error = input('');
+  protected readonly threeD = signal(true);
   readonly info = computed(() => {
     const kind = this.kind();
     return isAppliedKind(kind) ? appliedModels[kind].scene : sceneInfo[kind];
   });
   readonly description = computed(() => {
     const data = this.result();
-    if (!data) return this.info().title;
+    const title = this.i18n.t(this.info().title);
+    if (!data) return title;
     const kind = this.kind();
-    if (isAppliedKind(kind)) {
-      const metric = appliedModels[kind].metrics[0];
-      return this.info().title + '. ' + data.regime + '. ' + metric.name + ' ' + formatNumber(data.metrics[metric.key]) + ' ' + metric.unit;
-    }
-    switch (kind) {
-      case 'schottky': return `Schottky contact. ${data.regime}. Depletion depth in micrometers: ${formatNumber(data.metrics['width'])}`;
-      case 'photodiode': return `Photodiode. ${data.regime}. Absorbed optical power in microwatts: ${formatNumber(data.metrics['absorbed'])}`;
-      case 'inverter': return `CMOS inverter. ${data.regime}. Output voltage: ${formatNumber(data.metrics['output'])} V`;
-      case 'led': return `Light-emitting diode. ${data.regime}. Peak wavelength: ${formatNumber(data.metrics['wavelength'])} nm`;
-      case 'hall': return `Hall bar. ${data.regime}. Transverse voltage: ${formatNumber(data.metrics['hallVoltage'])} mV`;
-      case 'single-electron': return `Single-electron transistor. ${data.regime}. Conductance: ${formatNumber(data.metrics['conductance'])} percent of peak`;
-      case 'ring': return `CMOS ring oscillator. ${data.regime}. Frequency: ${formatNumber(data.metrics['frequency'])} GHz`;
-    }
+    const metrics = models.find(model => model.id === kind)!.metrics;
+    const metric = kind === 'photodiode' ? { key: 'absorbed', name: 'Absorbed optical power', unit: 'µW' }
+      : metrics[kind === 'inverter' ? 1 : 0];
+    return `${title}. ${this.i18n.t(data.regime)}. ${this.i18n.t(metric.name)}: ${formatNumber(data.metrics[metric.key])} ${this.i18n.t(metric.unit)}.`;
   });
 }

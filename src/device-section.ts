@@ -1,5 +1,5 @@
-import { TrPipe } from './i18n';
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { I18n, TrPipe } from './i18n';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { inversionProfile, type DeviceKind } from './device-geometry';
 import { DeviceModel3d } from './device-model-3d';
 import { formatNumber, type Result } from './models';
@@ -12,6 +12,7 @@ import { formatNumber, type Result } from './models';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DeviceSection {
+  private readonly i18n = inject(I18n);
   readonly kind = input.required<DeviceKind>();
   readonly result = input<Result | null>(null);
   readonly error = input('');
@@ -79,14 +80,15 @@ export class DeviceSection {
   });
 
   readonly description = computed(() => {
+    const label = (name: string) => this.i18n.t(name);
     const pn = this.junction();
-    if (pn) return `PN junction. The depletion region extends ${this.format(pn.xp)} micrometers into p-type silicon and ${this.format(pn.xn)} micrometers into n-type silicon.`;
+    if (pn) return `${label('PN junction')}. ${label('Depletion region')}. ${label('p-side')}: ${this.format(pn.xp)} µm. ${label('n-side')}: ${this.format(pn.xn)} µm.`;
     const mos = this.transistor();
-    if (mos) return `NMOS. ${mos.state}. The inversion charge magnitude divided by oxide capacitance is ${this.format(mos.source)} volts at the source and ${this.format(mos.drain)} volts at the drain.`;
+    if (mos) return `${label('NMOS transistor')}. ${label(mos.state)}. ${label('Inversion charge per oxide capacitance')}. ${label('Source')}: ${this.format(mos.source)} V. ${label('Drain')}: ${this.format(mos.drain)} V.`;
     const cap = this.capacitor();
-    if (cap) return `MOS capacitor. ${cap.state}. The oxide is ${this.format(cap.oxideNm)} nanometers thick, and the depletion depth is ${this.format(cap.depletionWidth)} micrometers.`;
+    if (cap) return `${label('MOS capacitor')}. ${label(cap.state)}. ${label('Oxide')}: ${this.format(cap.oxideNm)} nm. ${label('Depletion depth')}: ${this.format(cap.depletionWidth)} µm.`;
     const bjt = this.bipolar();
-    if (bjt) return `NPN transistor. ${bjt.state}. Base–emitter junction: ${bjt.emitterBias}. Base–collector junction: ${bjt.collectorBias}. ${bjt.explanation}`;
-    return 'Device model';
+    if (bjt) return `${label('NPN transistor')}. ${label(bjt.state)}. ${label('Base–emitter')}: ${label(bjt.emitterBias)}. ${label('Base–collector')}: ${label(bjt.collectorBias)}. ${label(bjt.explanation)}`;
+    return label('3D device model');
   });
 }

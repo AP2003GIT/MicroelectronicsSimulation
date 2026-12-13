@@ -36,9 +36,9 @@ import type { Result, Samples } from './models';
       </div>
     }
     <div class="model-surface" #surface>
-      <canvas #canvas [attr.aria-label]="description() + (quantum() ? (density() ? '. Probability density' : '. Complex wavefunction') : '')" role="img"></canvas>
+      <canvas #canvas [attr.aria-label]="description() + (quantum() ? '. ' + ((density() ? 'Probability density' : 'Complex wavefunction') | tr) : '')" role="img"></canvas>
       @if (unavailable()) {
-        <p class="model-placeholder" role="status">{{ '3D rendering is unavailable.' | tr }} {{ hasCrossSection() ? 'Select Cross-section for the 2D view.' : 'The 2D plots are available below.' | tr }}</p>
+        <p class="model-placeholder" role="status">{{ '3D rendering is unavailable.' | tr }} {{ 'Select the 2D view.' | tr }}</p>
       }
     </div>
     @if (!unavailable()) {
@@ -83,8 +83,7 @@ export class DeviceModel3d {
   readonly description = input.required<string>();
   readonly unavailable = signal(false);
   readonly quantum = () => isQuantumKind(this.kind());
-  readonly animated = () => isAnimatedCircuitKind(this.kind()) || isAppliedKind(this.kind());
-  readonly hasCrossSection = () => !this.quantum() && this.kind() !== 'diffusion' && !isCircuitKind(this.kind());
+  readonly animated = () => isAnimatedCircuitKind(this.kind()) || (isAppliedKind(this.kind()) && this.kind() !== 'mems');
   readonly density = signal(false);
   readonly phasePlaying = signal(false);
   private readonly ready = signal(false);
@@ -185,7 +184,7 @@ export class DeviceModel3d {
       this.unavailable.set(true);
       return;
     }
-    this.renderer.setClearColor(new Color(0x161025));
+    this.renderer.setClearColor(new Color(0x14141d));
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.add(new HemisphereLight(0xfff2ff, 0x59516a, 1.9));
     const key = new DirectionalLight(0xffe8e8, 2.1);
@@ -343,5 +342,6 @@ export class DeviceModel3d {
     this.grid.material.dispose();
     this.renderer?.domElement.removeEventListener('webglcontextlost', this.contextLost);
     this.renderer?.dispose();
+    this.renderer?.forceContextLoss();
   }
 }

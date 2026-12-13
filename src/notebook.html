@@ -4,6 +4,19 @@
     <button type="button" class="csv-button new-paper" [disabled]="store.busy()" (click)="newPaper()">{{ 'New paper' | tr }}</button>
   </header>
 
+  @if (pendingSnapshot(); as snapshot) {
+    <section class="panel snapshot-picker">
+      <p>{{ 'Plot ready to add' | tr }} · <strong>{{ snapshot.title }}</strong></p>
+      <div class="paper-actions">
+        @if (canAddSnapshot()) {
+          <button type="button" class="csv-button" [disabled]="store.busy()" (click)="addSnapshot(false)">{{ 'Add to this paper' | tr }}</button>
+        }
+        <button type="button" class="csv-button" [disabled]="store.busy()" (click)="addSnapshot(true)">{{ 'Add to a new paper' | tr }}</button>
+        <button type="button" class="quiet-button" [disabled]="store.busy()" (click)="snapshotHandled.emit()">{{ 'Cancel' | tr }}</button>
+      </div>
+    </section>
+  }
+
   <div class="notebook-shell">
     <aside class="panel papers-panel" [attr.aria-label]="'Your papers' | tr">
       <h2>{{ 'Papers' | tr }}</h2>
@@ -65,6 +78,17 @@
             </div>
           </div>
 
+          @if (paper.items.length) {
+            <div class="paper-snapshots">
+              @for (item of paper.items; track item.id) {
+                @if (item.kind === 'image' && item.snapshot; as snapshot) {
+                  <button type="button" class="csv-button" [disabled]="store.busy() || restoring()"
+                    (click)="reopen.emit(snapshot.state)">{{ 'Reopen experiment' | tr }} · {{ snapshot.title }}</button>
+                }
+              }
+            </div>
+          }
+
           @if (store.error(); as error) {
             <div class="paper-message" role="alert">
               <p>{{ error | tr }}</p>
@@ -94,7 +118,7 @@
                           (focus)="selectItem(item)" (input)="writeText(item, $event)"></textarea>
                       } @else {
                         <button type="button" class="paper-image" [attr.aria-label]="'Select image on paper' | tr" [disabled]="store.busy()" (click)="selectItem(item)">
-                          <img draggable="false" [src]="item.source" [alt]="'Image on paper' | tr">
+                          <img draggable="false" [src]="item.source" [alt]="item.snapshot?.title ?? ('Image on paper' | tr)">
                         </button>
                       }
                       @if (selected() === item.id && tool() === 'write') {

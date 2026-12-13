@@ -1,16 +1,22 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DeviceSection } from './device-section';
 import { CircuitView } from './circuit-view';
+import { downloadCsv } from './csv';
 import { isCircuitKind } from './device-geometry';
 import { I18n, languages, TrPipe } from './i18n';
 import { DiffusionView } from './diffusion-view';
+import { appVersion, decodeExperiment, type CursorPositions, type ExperimentState, type PlotSnapshot } from './experiment-state';
 import { Notebook } from './notebook';
+import { ParameterSweep } from './parameter-sweep';
+import modelChecks from './model-checks.json';
+import { SavedExperiments } from './saved-experiments';
 import { QuantumView } from './quantum-view';
 import { LabChart, type Band, type Marker } from './plot';
 import { defaults, formatNumber, models, type ModelId, type Parameter, type Result } from './models';
 
 const superscripts: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+const searchText = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
 interface PinnedRun {
   values: Readonly<Record<string, number>>;
@@ -19,7 +25,7 @@ interface PinnedRun {
 
 @Component({
   selector: 'nano-lab',
-  imports: [LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, TrPipe],
+  imports: [LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, SavedExperiments, ParameterSweep, TrPipe],
   templateUrl: './lab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -29,10 +35,17 @@ class NanoLab {
   readonly experimentQuery = signal('');
   readonly notebookOpen = signal(false);
   readonly notebookVisited = signal(false);
-  readonly visibleModels = computed(() => {
-    const query = this.experimentQuery().trim().toLowerCase();
-    return models.filter(model => [model.title, model.category, this.i18n.t(model.title), this.i18n.t(model.category)]
-      .join(' ').toLowerCase().includes(query));
+  readonly experimentGroups = computed(() => {
+    const words = searchText(this.experimentQuery()).trim().split(/\s+/);
+    const groups = new Map<string, typeof models>();
+    for (const entry of models) {
+      const searchable = searchText([entry.title, entry.category, this.i18n.t(entry.title), this.i18n.t(entry.category)].join(' '));
+      if (!words.every(word => searchable.includes(word))) continue;
+      const group = groups.get(entry.category);
+      if (group) group.push(entry);
+      else groups.set(entry.category, [entry]);
+    }
+    return [...groups].map(([category, entries]) => ({ category, entries }));
   });
   readonly model = signal(models[0]);
   readonly values = signal(defaults(models[0]));
@@ -41,9 +54,29 @@ class NanoLab {
   readonly loading = signal(true);
   readonly error = signal('');
   readonly measuring = signal(false);
+  readonly restoring = signal(false);
+  readonly experimentMessage = signal('');
+  readonly pendingSnapshot = signal<PlotSnapshot | null>(null);
+  readonly restoredPositions = signal<CursorPositions | undefined>(undefined);
+  private readonly chart = viewChild<LabChart>('experimentChart');
+  private readonly sidebarCatalog = viewChild<ElementRef<HTMLElement>>('sidebarCatalog');
+  readonly currentExperiment = computed<ExperimentState | null>(() => {
+    if (this.loading() || this.playing() || this.restoring() || !this.reading()) return null;
+    const pinned = this.pinnedRun();
+    return {
+      version: 1, appVersion, modelId: this.model().id, plotId: this.viewId(), values: { ...this.values() },
+      baseline: pinned ? { ...pinned.values } : undefined,
+      cursors: this.chart()?.cursorPositions(),
+    };
+  });
   private readonly pinnedRuns = signal<ReadonlyMap<ModelId, PinnedRun>>(new Map());
   readonly pinnedRun = computed(() => this.pinnedRuns().get(this.model().id));
   readonly format = formatNumber;
+  readonly referenceCheck = computed(() => {
+    const model = this.model();
+    const check = modelChecks[model.id];
+    return { ...check, metricInfo: model.metrics.find(metric => metric.key === check.metric)! };
+  });
   readonly sectionKind = computed(() => {
     const id = this.model().id;
     return id === 'pn' || id === 'mosfet' || id === 'moscap' || id === 'bjt' ? id : null;
@@ -122,11 +155,26 @@ class NanoLab {
   private readonly saved = new Map<ModelId, Record<string, number>>();
   private timer?: ReturnType<typeof setTimeout>;
   private request?: AbortController;
+  private restoreRequest?: AbortController;
   private frame = 0;
   private playbackId = 0;
 
   constructor() {
     this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.closeNotebook());
+    afterRenderEffect({
+      mixedReadWrite: () => {
+        this.model();
+        this.experimentGroups();
+        if (this.notebookOpen()) return;
+        const catalog = this.sidebarCatalog()?.nativeElement;
+        const active = catalog?.querySelector('[aria-current="page"]');
+        if (!catalog || !active || !catalog.clientHeight) return;
+        const pane = catalog.getBoundingClientRect();
+        const item = active.getBoundingClientRect();
+        if (item.bottom > pane.bottom) catalog.scrollTop += item.bottom - pane.bottom;
+        else if (item.top < pane.top) catalog.scrollTop -= pane.top - item.top;
+      },
+    });
     this.schedule(0);
   }
 
@@ -137,13 +185,16 @@ class NanoLab {
     this.saved.set(this.model().id, this.values());
     this.model.set(next);
     this.values.set(this.saved.get(id) ?? defaults(next));
+    this.restoredPositions.set(undefined);
     this.viewId.set(next.views[0].id);
     this.reading.set(null);
     this.schedule(0);
+    window.scrollTo(0, 0);
   }
 
   openNotebook() {
     if (this.notebookOpen()) return;
+    this.restoredPositions.set(this.chart()?.cursorPositions());
     this.pause();
     this.notebookVisited.set(true);
     this.notebookOpen.set(true);
@@ -158,13 +209,18 @@ class NanoLab {
 
   reset() {
     this.values.set(defaults(this.model()));
-    this.viewId.set(this.model().views[0].id);
+    this.selectPlot(this.model().views[0].id);
     this.schedule(0);
   }
 
   applyPreset(values: Record<string, number>) {
     this.values.set({ ...defaults(this.model()), ...values });
     this.schedule(0);
+  }
+
+  loadReferenceCheck() {
+    this.applyPreset(this.referenceCheck().inputs);
+    window.scrollTo(0, 0);
   }
 
   adjust(key: string, event: Event) {
@@ -175,6 +231,74 @@ class NanoLab {
 
   retry() {
     this.schedule(0);
+  }
+
+  selectPlot(id: string) {
+    if (id !== this.viewId()) this.restoredPositions.set(undefined);
+    this.viewId.set(id);
+  }
+
+  sendToNotebook() {
+    const chart = this.chart();
+    const state = this.currentExperiment();
+    if (!chart || !state) return;
+    const title = this.i18n.t(this.model().title);
+    const settings = this.model().parameters.map(parameter => {
+      const current = this.parameterText(parameter, state.values[parameter.key]);
+      const baseline = state.baseline && this.parameterText(parameter, state.baseline[parameter.key]);
+      return this.i18n.t(parameter.name) + ' · ' + current + (baseline ? '  |  ' + this.i18n.t('Pinned') + ' ' + baseline : '');
+    });
+    const snapshot = chart.snapshot(title, settings);
+    this.pendingSnapshot.set({
+      title, state, source: snapshot.toDataURL('image/png'), width: snapshot.width, height: snapshot.height,
+    });
+    this.openNotebook();
+  }
+
+  async restoreExperiment(saved: ExperimentState) {
+    this.cancelRestore();
+    this.pause();
+    this.experimentMessage.set('');
+    const controller = new AbortController();
+    this.restoreRequest = controller;
+    this.restoring.set(true);
+    try {
+      const state = decodeExperiment(saved);
+      const [result, baseline] = await Promise.all([
+        this.fetchSimulation(state.modelId, state.values, controller.signal),
+        state.baseline ? this.fetchSimulation(state.modelId, state.baseline, controller.signal) : undefined,
+      ]);
+      if (controller.signal.aborted) return;
+      const previous = this.model();
+      if (previous.id !== state.modelId) this.saved.set(previous.id, this.values());
+      this.request?.abort();
+      clearTimeout(this.timer);
+      this.timer = undefined;
+      this.model.set(models.find(model => model.id === state.modelId)!);
+      this.selectPlot(state.plotId);
+      this.values.set(state.values);
+      const pins = new Map(this.pinnedRuns());
+      if (baseline && state.baseline) pins.set(state.modelId, { values: state.baseline, result: baseline });
+      else pins.delete(state.modelId);
+      this.pinnedRuns.set(pins);
+      this.restoredPositions.set(state.cursors ? { ...state.cursors } : undefined);
+      this.measuring.set(!!state.cursors);
+      this.reading.set(result);
+      this.loading.set(false);
+      this.error.set('');
+      this.closeNotebook();
+      if (state.appVersion !== appVersion) this.experimentMessage.set('This experiment was recalculated in the current NanoLab version.');
+    } catch {
+      if (!controller.signal.aborted) this.experimentMessage.set('NanoLab could not restore the experiment in this version.');
+    } finally {
+      if (this.restoreRequest === controller) this.cancelRestore();
+    }
+  }
+
+  private cancelRestore() {
+    this.restoreRequest?.abort();
+    this.restoreRequest = undefined;
+    this.restoring.set(false);
   }
 
   pinRun() {
@@ -243,6 +367,7 @@ class NanoLab {
   }
 
   private schedule(delay: number, coalesce = false) {
+    this.cancelRestore();
     this.pause();
     this.error.set('');
     this.loading.set(true);
@@ -259,15 +384,8 @@ class NanoLab {
   private async simulate(values: Record<string, number>, playback = false): Promise<boolean> {
     const controller = new AbortController();
     this.request = controller;
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(values)) params.set(key, String(value));
     try {
-      const response = await fetch('/api/simulations/' + this.model().id + '?' + params, { signal: controller.signal });
-      if (!response.ok) {
-        const body = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
-        throw new Error(body.error ?? 'The Java simulation server is unavailable. Check that it is running, then retry.');
-      }
-      const result: Result = await response.json();
+      const result = await this.fetchSimulation(this.model().id, values, controller.signal);
       if (controller.signal.aborted) return false;
       if (playback) this.values.set(values);
       this.reading.set(result);
@@ -284,6 +402,17 @@ class NanoLab {
     }
   }
 
+  private async fetchSimulation(model: ModelId, values: Record<string, number>, signal: AbortSignal): Promise<Result> {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(values)) params.set(key, String(value));
+    const response = await fetch('/api/simulations/' + model + '?' + params, { signal });
+    if (!response.ok) {
+      const body = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
+      throw new Error(body.error ?? 'The Java simulation server is unavailable. Check that it is running, then retry.');
+    }
+    return response.json();
+  }
+
   parameterText(parameter: Parameter, value: number) {
     if (parameter.logarithmic) {
       const exponent = Math.floor(value);
@@ -298,14 +427,8 @@ class NanoLab {
     const samples = this.samples();
     if (!samples || this.loading()) return;
     const view = this.view();
-    const rows = samples.x.map((x, i) => x + ',' + samples.y[i]);
-    const file = new Blob([view.x + ',' + view.y + '\n' + rows.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'nanolab-' + this.model().id + '-' + view.id + '.csv';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadCsv('nanolab-' + this.model().id + '-' + view.id + '.csv', [view.x, view.y],
+      samples.x.map((x, i) => [x, samples.y[i]]));
   }
 }
 

@@ -6,22 +6,27 @@
   </div>
   <input #sidebarSearch class="experiment-search" type="search" [attr.aria-label]="'Find an experiment' | tr" [placeholder]="'Find an experiment' | tr"
     [value]="experimentQuery()" (input)="experimentQuery.set(sidebarSearch.value)">
-  <nav [attr.aria-label]="'Experiments' | tr">
-    <p class="nav-label">{{ 'Experiments' | tr }}</p>
-    @for (entry of visibleModels(); track entry.id) {
-      <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && model().id === entry.id ? 'page' : null"
-        (click)="select(entry.id)">
-        <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
-        <span>{{ entry.title | tr }}</span>
-      </button>
+  <nav #sidebarCatalog [attr.aria-label]="'Experiments' | tr">
+    @for (group of experimentGroups(); track group.category) {
+      <div class="catalog-group" role="group" [attr.aria-label]="group.category | tr">
+        <p class="nav-label" aria-hidden="true">{{ group.category | tr }}</p>
+        @for (entry of group.entries; track entry.id) {
+          <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && model().id === entry.id ? 'page' : null"
+            (click)="select(entry.id)">
+            <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
+            <span>{{ entry.title | tr }}</span>
+          </button>
+        }
+      </div>
     } @empty { <p class="empty-experiments">{{ 'No matching experiments.' | tr }}</p> }
   </nav>
 </aside>
 
+@if (i18n.desktop) {
 <header class="mobile-header">
   <div class="brand">
     <div class="chip" aria-hidden="true"><span></span></div>
-    @if (i18n.desktop) { <span class="brand-name">NanoLab</span> }
+    <span class="brand-name">NanoLab</span>
   </div>
   <div class="mobile-actions">
     <button class="menu-button" type="button" aria-haspopup="dialog" (click)="experimentMenu.showModal()">
@@ -29,6 +34,7 @@
     </button>
   </div>
 </header>
+}
 <dialog #experimentMenu class="experiment-menu" aria-labelledby="menu-heading"
   (click)="$event.target === experimentMenu && experimentMenu.close()">
   <div class="menu-body">
@@ -39,12 +45,17 @@
     <input #menuSearch class="experiment-search" type="search" [attr.aria-label]="'Find an experiment' | tr" [placeholder]="'Find an experiment' | tr"
       [value]="experimentQuery()" (input)="experimentQuery.set(menuSearch.value)">
     <nav [attr.aria-label]="'Experiments' | tr">
-      @for (entry of visibleModels(); track entry.id) {
-        <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && model().id === entry.id ? 'page' : null"
-          (click)="select(entry.id); experimentMenu.close()">
-          <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
-          <span>{{ entry.title | tr }}</span>
-        </button>
+      @for (group of experimentGroups(); track group.category) {
+        <div class="catalog-group" role="group" [attr.aria-label]="group.category | tr">
+          <p class="nav-label" aria-hidden="true">{{ group.category | tr }}</p>
+          @for (entry of group.entries; track entry.id) {
+            <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && model().id === entry.id ? 'page' : null"
+              (click)="select(entry.id); experimentMenu.close()">
+              <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
+              <span>{{ entry.title | tr }}</span>
+            </button>
+          }
+        </div>
       } @empty { <p class="empty-experiments">{{ 'No matching experiments.' | tr }}</p> }
     </nav>
   </div>
@@ -57,6 +68,9 @@
         (click)="closeNotebook()">NanoLab</button>
       <button class="menu-button" type="button" [attr.aria-current]="notebookOpen() ? 'page' : null"
         (click)="openNotebook()">{{ 'Notebook' | tr }}</button>
+      <button class="menu-button mobile-catalog" type="button" aria-haspopup="dialog" (click)="experimentMenu.showModal()">
+        <span class="menu-icon" aria-hidden="true"></span> {{ 'Experiments' | tr }}
+      </button>
       <label class="language-control">
         <span>{{ 'Language' | tr }}</span>
         <select #language [value]="i18n.locale()" (change)="i18n.select(language.value)">
@@ -67,7 +81,11 @@
       </label>
     </nav>
   }
-  @if (notebookVisited()) { <nano-notebook [hidden]="!notebookOpen()"></nano-notebook> }
+  @if (experimentMessage()) { <p class="experiment-message" role="status">{{ experimentMessage() | tr }}</p> }
+  @if (notebookVisited()) {
+    <nano-notebook [hidden]="!notebookOpen()" [pendingSnapshot]="pendingSnapshot()" [restoring]="restoring()"
+      (snapshotHandled)="pendingSnapshot.set(null)" (reopen)="restoreExperiment($event)"></nano-notebook>
+  }
   @if (!notebookOpen()) {
   <header class="masthead">
     <span class="breadcrumb">{{ 'Experiments' | tr }} <span aria-hidden="true">/</span> <strong>{{ model().title | tr }}</strong></span>
@@ -82,12 +100,12 @@
 
   <div class="workspace">
     <header class="workspace-title">
-      <div>
+      <div class="experiment-meta">
         <p class="eyebrow">{{ model().category | tr }}</p>
-        <h1>{{ model().title | tr }}</h1>
-        <p class="description">{{ i18n.modelText('overview', model().id, model().description) }}</p>
+        <span class="model-tag">{{ model().approximation | tr }}</span>
       </div>
-      <span class="model-tag">{{ model().approximation | tr }}</span>
+      <h1>{{ model().title | tr }}</h1>
+      <p class="description">{{ i18n.modelText('overview', model().id, model().description) }}</p>
     </header>
 
     <section class="metric-row" [attr.aria-label]="'Simulation results' | tr" [attr.aria-busy]="loading()">
@@ -98,6 +116,9 @@
         </article>
       }
     </section>
+
+    <nano-saved-experiments [current]="currentExperiment()" [modelTitle]="i18n.t(model().title)"
+      [restoring]="restoring()" (reopen)="restoreExperiment($event)"></nano-saved-experiments>
 
     <div class="bench">
       <section class="parameters panel" aria-labelledby="parameters">
@@ -155,10 +176,7 @@
         }
         <section class="plot panel" aria-labelledby="plot-heading" [attr.aria-busy]="loading()">
           <header class="panel-header plot-heading">
-            <div>
-              <p class="eyebrow">{{ 'Simulation plot' | tr }}</p>
-              <h2 id="plot-heading">{{ i18n.plotTitle(view()) }}</h2>
-            </div>
+            <h2 id="plot-heading">{{ i18n.plotTitle(view()) }}</h2>
             <button class="csv-button" type="button" (click)="download()" [disabled]="loading() || !samples()">
               <span class="download-icon" aria-hidden="true"></span> {{ 'Download CSV' | tr }}
             </button>
@@ -166,7 +184,7 @@
           <div class="plot-options">
             <div class="view-group" role="group" [attr.aria-label]="'Plot quantity' | tr">
               @for (plot of model().views; track plot.id) {
-                <button type="button" [attr.aria-pressed]="viewId() === plot.id" (click)="viewId.set(plot.id)">{{ plot.label | tr }}</button>
+                <button type="button" [attr.aria-pressed]="viewId() === plot.id" (click)="selectPlot(plot.id)">{{ plot.label | tr }}</button>
               }
             </div>
             @if (reading(); as result) {
@@ -184,6 +202,7 @@
               }
               <button type="button" class="csv-button plot-toggle" [attr.aria-pressed]="measuring()"
                 (click)="measuring.set(!measuring())">{{ 'Plot cursors' | tr }}</button>
+              <button type="button" class="csv-button" (click)="sendToNotebook()" [disabled]="!currentExperiment()">{{ 'Send to Notebook' | tr }}</button>
             </div>
             @if (pinnedRun(); as pinned) {
               <details class="pinned-settings">
@@ -202,8 +221,9 @@
                 </table>
               </details>
             }
-            <lab-chart [view]="view()" [samples]="data" [band]="band()" [marker]="marker()"
-              [reference]="reference()" [pinned]="pinnedSamples()" [measuring]="measuring()" [yRange]="fluxRange()"></lab-chart>
+            <lab-chart #experimentChart [view]="view()" [samples]="data" [band]="band()" [marker]="marker()"
+              [reference]="reference()" [pinned]="pinnedSamples()" [measuring]="measuring()" [restoredPositions]="restoredPositions()"
+              [yRange]="fluxRange()"></lab-chart>
             @if (reading(); as result) {
               @if (model().id === 'pn') {
                 <div class="plot-key" [attr.aria-label]="'Depletion region breakdown' | tr">
@@ -254,6 +274,10 @@
       </div>
     </div>
 
+    @for (entry of [model()]; track entry.id) {
+      <nano-parameter-sweep [model]="entry" [values]="values()"></nano-parameter-sweep>
+    }
+
     <section class="lesson">
       <div class="prompt panel">
         <h2>{{ 'Try an experiment' | tr }}</h2>
@@ -263,10 +287,11 @@
         <summary>{{ 'Model equations and assumptions' | tr }}</summary>
         <div class="notes-body">
           <p class="equation">{{ model().equation }}</p>
-          @if (i18n.locale() !== 'en') {
-            <p><strong>{{ 'Detailed model notes (English)' | tr }}</strong></p>
-          }
-          <p lang="en">{{ model().notes }}</p>
+          <p>{{ i18n.modelText('notes', model().id, model().notes) }}</p>
+          @let check = referenceCheck();
+          <p><strong>{{ 'Reference check' | tr }}</strong> · {{ check.metricInfo.name | tr }}
+            ≈ {{ check.expected }} {{ check.metricInfo.unit }}</p>
+          <button type="button" class="csv-button" (click)="loadReferenceCheck()">{{ 'Load reference settings' | tr }}</button>
           <a [href]="model().source.url" target="_blank" rel="noopener noreferrer">{{ model().source.title }}</a>
         </div>
       </details>

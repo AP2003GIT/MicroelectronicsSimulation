@@ -1,7 +1,8 @@
 import { I18n, TrPipe } from './i18n';
 import {
-  afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, signal, viewChild,
+  afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, output, signal, viewChild,
 } from '@angular/core';
+import type { ExperimentState, PlotSnapshot } from './experiment-state';
 import {
   LINE_HEIGHT, MAX_TEXT_LENGTH, PAPER_HEIGHT, PAPER_WIDTH, TEXT_PAD, paintInk, renderPaper, textLines,
   type ImageItem, type Point, type Stroke, type TextItem,
@@ -23,6 +24,10 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Notebook {
+  readonly pendingSnapshot = input<PlotSnapshot | null>(null);
+  readonly restoring = input(false);
+  readonly snapshotHandled = output<void>();
+  readonly reopen = output<ExperimentState>();
   private readonly i18n = inject(I18n);
   protected readonly store = inject(NotebookStore);
   protected readonly tools: readonly { id: Tool; label: string }[] = [
@@ -53,6 +58,11 @@ export class Notebook {
   protected readonly notice = signal('');
   protected readonly exporting = signal(false);
   protected readonly selectedItem = computed(() => this.store.active()?.items.find(item => item.id === this.selected()));
+  protected readonly canAddSnapshot = computed(() => {
+    const snapshot = this.pendingSnapshot();
+    if (!snapshot || !this.store.active() || this.store.conflict()) return false;
+    return this.nextPosition().y + this.snapshotSize(snapshot).height <= PAPER_HEIGHT - margin;
+  });
   protected readonly paperStatus = computed(() => this.store.saving() ? 'Saving…'
     : this.store.dirty() ? 'Unsaved changes' : 'Saved on this device');
   private readonly fit = viewChild<ElementRef<HTMLDivElement>>('fit');
@@ -95,6 +105,27 @@ export class Notebook {
   protected newPaper() {
     this.resetSelection();
     void this.store.create();
+  }
+
+  protected async addSnapshot(newPaper: boolean) {
+    const snapshot = this.pendingSnapshot();
+    if (!snapshot || this.store.busy()) return;
+    if (newPaper ? !(await this.store.create(snapshot.title.slice(0, 80))) : !this.canAddSnapshot()) return;
+    const item: ImageItem = {
+      kind: 'image', id: crypto.randomUUID(), source: snapshot.source,
+      ...this.nextPosition(), ...this.snapshotSize(snapshot),
+      snapshot: { title: snapshot.title, state: snapshot.state },
+    };
+    this.chooseTool('write');
+    this.store.edit(paper => ({ ...paper, items: [...paper.items, item] }));
+    this.selected.set(item.id);
+    this.snapshotHandled.emit();
+    await this.store.save();
+  }
+
+  private snapshotSize(snapshot: PlotSnapshot) {
+    const scale = Math.min(648 / snapshot.width, 700 / snapshot.height, 1);
+    return { width: Math.round(snapshot.width * scale), height: Math.round(snapshot.height * scale) };
   }
 
   protected openPaper(id: string) {
