@@ -146,7 +146,14 @@ internal sealed class LabWindow : Form
                 if (!IsWorkspace(args.Source)) return;
                 try
                 {
-                    if (args.TryGetWebMessageAsString() != "nanolab-ready") return;
+                    var message = args.TryGetWebMessageAsString();
+                    const string notebookLink = "notebook-link:";
+                    if (message.StartsWith(notebookLink, StringComparison.Ordinal))
+                    {
+                        OpenNotebookLink(message[notebookLink.Length..]);
+                        return;
+                    }
+                    if (message != "nanolab-ready") return;
                 }
                 catch (ArgumentException)
                 {
@@ -371,6 +378,20 @@ internal sealed class LabWindow : Form
         catch (System.ComponentModel.Win32Exception)
         {
             ShowUpdateError();
+        }
+    }
+
+    private void OpenNotebookLink(string address)
+    {
+        if (address.Length > 2048 || !Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) || !string.IsNullOrEmpty(uri.UserInfo)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception exception)
+        {
+            MessageBox.Show(this, exception.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
 

@@ -4,14 +4,19 @@ import {
 } from '@angular/core';
 import type { ExperimentState, PlotSnapshot } from './experiment-state';
 import {
-  LINE_HEIGHT, MAX_TEXT_LENGTH, PAPER_HEIGHT, PAPER_WIDTH, TEXT_PAD, paintInk, renderPaper, textLines,
-  type ImageItem, type Point, type Stroke, type TextItem,
+  LINE_HEIGHT, MAX_TEXT_LENGTH, PAPER_HEIGHT, PAPER_WIDTH, TEXT_PAD, paintInk, renderPaper, textLines, webLink,
+  type ImageItem, type PaperItem, type Point, type Stroke, type TextItem,
 } from './notebook-paper';
 import { NotebookStore } from './notebook-store';
 
 type Tool = 'write' | Stroke['tool'];
-type Item = TextItem | ImageItem;
 const margin = 20;
+const rasterImage = /^image\/(png|jpe?g|webp|gif|bmp)$/i;
+
+function clipboardLink(plain: string, urls: string) {
+  const firstUrl = urls.split(/\r?\n/).map(line => line.trim()).find(line => line && !line.startsWith('#'));
+  return webLink(firstUrl) ?? webLink(plain.trim());
+}
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
@@ -71,7 +76,7 @@ export class Notebook {
   private readonly focusItem = signal<string | undefined>(undefined);
   private drawFrame = 0;
   private ink?: { pointer: number; stroke: Stroke };
-  private drag?: { pointer: number; item: Item; origin: Point };
+  private drag?: { pointer: number; item: PaperItem; origin: Point };
 
   constructor() {
     afterRenderEffect({
@@ -90,10 +95,10 @@ export class Notebook {
         this.redraw();
         const id = this.focusItem();
         if (!id) return;
-        const editor = this.board()?.nativeElement.querySelector<HTMLTextAreaElement>('textarea[data-item-id="' + CSS.escape(id) + '"]');
+        const editor = this.board()?.nativeElement.querySelector<HTMLElement>('[data-item-id="' + CSS.escape(id) + '"]');
         if (editor) {
           editor.focus({ preventScroll: true });
-          editor.setSelectionRange(editor.value.length, editor.value.length);
+          if (editor instanceof HTMLTextAreaElement) editor.setSelectionRange(editor.value.length, editor.value.length);
           this.focusItem.set(undefined);
         }
       },
@@ -159,7 +164,7 @@ export class Notebook {
     if (item?.kind === 'text') this.updateItem({ ...item, color });
   }
 
-  protected selectItem(item: Item) {
+  protected selectItem(item: PaperItem) {
     if (this.tool() !== 'write') return;
     this.selected.set(item.id);
     if (item.kind === 'text') this.textColor.set(item.color);
@@ -190,23 +195,66 @@ export class Notebook {
     if (!id) return;
     this.store.edit(paper => ({ ...paper, items: paper.items.filter(item => item.id !== id) }));
     this.selected.set(undefined);
+    this.board()?.nativeElement.focus({ preventScroll: true });
   }
 
   protected paste(event: ClipboardEvent) {
     const clipboard = event.clipboardData;
-    if (!clipboard || !this.store.active() || this.store.busy()) return;
-    const image = Array.from(clipboard.files).find(file => file.type.startsWith('image/'));
+    if (!clipboard || !this.store.active() || this.store.busy() || event.target instanceof HTMLInputElement) return;
+    const image = Array.from(clipboard.files).find(file => file.type.startsWith('image/'))
+      ?? Array.from(clipboard.items).find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile();
     if (image) {
       event.preventDefault();
       void this.insertImage(image);
       return;
     }
-    if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return;
     const text = clipboard.getData('text/plain');
+    const link = clipboardLink(text, clipboard.getData('text/uri-list'));
+    if (link && (!(event.target instanceof HTMLTextAreaElement) || !event.target.value)) {
+      event.preventDefault();
+      this.insertLink(link);
+      return;
+    }
+    if (event.target instanceof HTMLTextAreaElement) return;
     if (!text) return;
     event.preventDefault();
-    this.chooseTool('write');
-    this.addText(this.nextPosition(), text.slice(0, MAX_TEXT_LENGTH));
+    this.insertText(text);
+  }
+
+  protected async pasteClipboard() {
+    const id = this.store.active()?.id;
+    if (!id || this.store.busy()) return;
+    this.notice.set('');
+    try {
+      const items = await navigator.clipboard.read();
+      const image = items.find(item => item.types.some(type => rasterImage.test(type)));
+      if (image) {
+        const type = image.types.find(type => rasterImage.test(type))!;
+        const blob = await image.getType(type);
+        if (this.store.active()?.id === id && !this.store.busy()) await this.insertImage(blob);
+        return;
+      }
+      const [plain, urls] = await Promise.all(['text/plain', 'text/uri-list'].map(async type => {
+        const item = items.find(item => item.types.includes(type));
+        return item ? (await item.getType(type)).text() : '';
+      }));
+      if (this.store.active()?.id !== id || this.store.busy()) return;
+      const link = clipboardLink(plain, urls);
+      if (link) this.insertLink(link);
+      else if (plain) this.insertText(plain);
+      else this.notice.set('Copy a screenshot, link, or text to paste.');
+    } catch {
+      if (this.store.active()?.id !== id || this.store.busy()) return;
+      this.board()?.nativeElement.focus({ preventScroll: true });
+      this.notice.set('Press Ctrl+V to paste onto the paper.');
+    }
+  }
+
+  protected openLink(event: MouseEvent, url: string) {
+    const desktop = (window as Window & { chrome?: { webview?: { postMessage(message: string): void } } }).chrome?.webview;
+    if (!desktop) return;
+    event.preventDefault();
+    desktop.postMessage('notebook-link:' + url);
   }
 
   protected chooseImage(field: HTMLInputElement) {
@@ -247,7 +295,7 @@ export class Notebook {
     this.store.edit(paper => ({ ...paper, strokes: paper.strokes.slice(0, -1) }));
   }
 
-  protected startMove(event: PointerEvent, item: Item) {
+  protected startMove(event: PointerEvent, item: PaperItem) {
     if (!event.isPrimary || event.button !== 0 || this.store.busy()) return;
     this.selectItem(item);
     this.drag = { pointer: event.pointerId, item, origin: this.point(event) };
@@ -269,7 +317,7 @@ export class Notebook {
     this.dragPreview.set(undefined);
   }
 
-  protected nudge(event: KeyboardEvent, item: Item) {
+  protected nudge(event: KeyboardEvent, item: PaperItem) {
     const offsets: Record<string, Point> = {
       ArrowLeft: { x: -4, y: 0 }, ArrowRight: { x: 4, y: 0 },
       ArrowUp: { x: 0, y: -4 }, ArrowDown: { x: 0, y: 4 },
@@ -282,6 +330,12 @@ export class Notebook {
   }
 
   protected shortcut(event: KeyboardEvent) {
+    if (event.key === 'Delete' && this.selectedItem() && !this.store.busy() &&
+        !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) {
+      event.preventDefault();
+      this.removeItem();
+      return;
+    }
     if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
     event.preventDefault();
     void this.store.save();
@@ -316,16 +370,37 @@ export class Notebook {
     const ctx = document.createElement('canvas').getContext('2d')!;
     const height = clamp(textLines(ctx, text, width - 2 * TEXT_PAD).length * LINE_HEIGHT + 2 * TEXT_PAD, 48, PAPER_HEIGHT - y - 2);
     const item: TextItem = { kind: 'text', id: crypto.randomUUID(), x, y, width, height, text, color: this.textColor() };
-    this.store.edit(paper => ({ ...paper, items: [...paper.items, item] }));
-    this.selected.set(item.id);
-    this.focusItem.set(item.id);
+    this.appendItem(item);
   }
 
-  private async insertImage(file: File) {
+  private insertText(text: string) {
+    this.notice.set('');
+    const position = this.nextPosition();
+    if (position.y + 48 > PAPER_HEIGHT - margin) {
+      this.notice.set('Make room on this paper or use a new paper.');
+      return;
+    }
+    this.addText(position, text.slice(0, MAX_TEXT_LENGTH));
+  }
+
+  private insertLink(url: string) {
+    const position = this.pastePosition();
+    const width = 540;
+    const height = 48;
+    if (position.y + height > PAPER_HEIGHT - margin) {
+      this.notice.set('Make room on this paper or use a new paper.');
+      return;
+    }
+    this.notice.set('');
+    this.appendItem({ kind: 'link', id: crypto.randomUUID(), url, width, height,
+      ...this.boundItem({ width, height }, position.x, position.y) }, position.replace);
+  }
+
+  private async insertImage(file: Blob) {
     const id = this.store.active()?.id;
     if (!id) return;
     this.notice.set('');
-    if (!/^image\/(png|jpe?g|webp|gif|bmp)$/i.test(file.type) || file.size > 20 * 1024 * 1024) {
+    if (!rasterImage.test(file.type) || file.size > 20 * 1024 * 1024) {
       this.notice.set('Choose a raster image smaller than 20 MB.');
       return;
     }
@@ -345,15 +420,18 @@ export class Notebook {
         this.notice.set('Try a smaller image.');
         return;
       }
-      const display = Math.min(1, 570 / image.width, 570 / image.height);
+      const position = this.pastePosition();
+      const room = PAPER_HEIGHT - margin - position.y;
+      if (room < Math.min(96, image.height)) {
+        this.notice.set('Make room on this paper or use a new paper.');
+        return;
+      }
+      const display = Math.min(1, 570 / image.width, 570 / image.height, room / image.height);
       const width = Math.max(1, image.width * display);
       const height = Math.max(1, image.height * display);
-      const position = this.nextPosition();
       const item: ImageItem = { kind: 'image', id: crypto.randomUUID(), source, width, height,
         ...this.boundItem({ width, height }, position.x, position.y) };
-      this.chooseTool('write');
-      this.store.edit(paper => ({ ...paper, items: [...paper.items, item] }));
-      this.selected.set(item.id);
+      this.appendItem(item, position.replace);
     } catch {
       this.notice.set('NanoLab could not open that image.');
     } finally {
@@ -361,7 +439,14 @@ export class Notebook {
     }
   }
 
-  private updateItem(replacement: Item) {
+  private appendItem(item: PaperItem, replace?: string) {
+    this.chooseTool('write');
+    this.store.edit(paper => ({ ...paper, items: [...paper.items.filter(existing => existing.id !== replace), item] }));
+    this.selected.set(item.id);
+    this.focusItem.set(item.id);
+  }
+
+  private updateItem(replacement: PaperItem) {
     this.store.edit(paper => ({ ...paper, items: paper.items.map(item => item.id === replacement.id ? replacement : item) }));
   }
 
@@ -377,6 +462,11 @@ export class Notebook {
     return { x: 56, y: Math.max(55, ...items.map(item => item.y + item.height + 22)) };
   }
 
+  private pastePosition(): Point & { replace?: string } {
+    const item = this.selectedItem();
+    return item?.kind === 'text' && !item.text ? { x: item.x, y: item.y, replace: item.id } : this.nextPosition();
+  }
+
   private boundItem(item: { width: number; height: number }, x: number, y: number): Point {
     return { x: clamp(x, margin, PAPER_WIDTH - item.width), y: clamp(y, 32, PAPER_HEIGHT - item.height) };
   }
@@ -384,6 +474,7 @@ export class Notebook {
   private resetSelection() {
     this.chooseTool('write');
     this.selected.set(undefined);
+    this.focusItem.set(undefined);
     this.notice.set('');
   }
 

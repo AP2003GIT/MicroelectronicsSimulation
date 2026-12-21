@@ -45,6 +45,7 @@
               <button type="button" class="csv-button save-paper" [disabled]="store.busy() || store.saving() || !store.dirty() || store.conflict()"
                 (click)="store.save()">{{ 'Save paper' | tr }}</button>
               <button type="button" class="csv-button" [disabled]="exporting() || store.busy()" (click)="download()">{{ 'Download PNG' | tr }}</button>
+              <button type="button" class="quiet-button delete-paper" [disabled]="store.busy()" (click)="deletePaper()">{{ 'Delete paper' | tr }}</button>
             </div>
           </div>
 
@@ -68,13 +69,11 @@
                 (input)="size.set(strokeSize.valueAsNumber)">
             </label>
             <div class="asset-actions">
+              <button type="button" class="csv-button paste-paper" [disabled]="store.busy()" (click)="pasteClipboard()">{{ 'Paste onto paper' | tr }}</button>
               <button type="button" class="quiet-button" [disabled]="store.busy()" (click)="imagePicker.click()">{{ 'Insert image' | tr }}</button>
               <input #imagePicker type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden
                 (change)="chooseImage(imagePicker)">
               <button type="button" class="quiet-button" [disabled]="!paper.strokes.length || store.busy()" (click)="undoInk()">{{ 'Undo ink' | tr }}</button>
-              @if (selectedItem()) {
-                <button type="button" class="quiet-button" [disabled]="store.busy()" (click)="removeItem()">{{ 'Remove selected item' | tr }}</button>
-              }
             </div>
           </div>
 
@@ -99,7 +98,7 @@
           }
           @if (notice(); as message) { <p class="paper-message" role="status">{{ message | tr }}</p> }
 
-          <p class="paper-hint">{{ (tool() === 'write' ? 'Click the page or press Enter on it to start typing. Ctrl+V pastes text or images.' : 'Drag on the page to use the selected tool.') | tr }}</p>
+          <p class="paper-hint">{{ (tool() === 'write' ? 'Click the page or press Enter to type. Ctrl+V pastes screenshots, links, or text.' : 'Drag on the page to use the selected tool.') | tr }}</p>
           <div class="paper-stage">
             <div class="paper-fit" #fit>
               <div class="paper-size" [style.width.px]="pageWidth * scale()" [style.height.px]="pageHeight * scale()">
@@ -116,16 +115,28 @@
                         <textarea [attr.aria-label]="'Text on paper' | tr" [attr.data-item-id]="item.id" [attr.maxlength]="maxText" spellcheck="true"
                           [disabled]="store.busy()" [value]="item.text" [style.color]="item.color"
                           (focus)="selectItem(item)" (input)="writeText(item, $event)"></textarea>
-                      } @else {
-                        <button type="button" class="paper-image" [attr.aria-label]="'Select image on paper' | tr" [disabled]="store.busy()" (click)="selectItem(item)">
+                      } @else if (item.kind === 'image') {
+                        <button type="button" class="paper-image" [attr.data-item-id]="item.id" [attr.aria-label]="'Select image on paper' | tr"
+                          [disabled]="store.busy()" (focus)="selectItem(item)" (click)="selectItem(item)">
                           <img draggable="false" [src]="item.source" [alt]="item.snapshot?.title ?? ('Image on paper' | tr)">
                         </button>
+                      } @else {
+                        <div class="paper-link">
+                          <button type="button" class="paper-link-select" [attr.data-item-id]="item.id" [title]="item.url"
+                            [attr.aria-label]="('Select link on paper' | tr) + ' · ' + item.url" [disabled]="store.busy()"
+                            (focus)="selectItem(item)" (click)="selectItem(item)">{{ item.url }}</button>
+                          <a [href]="item.url" target="_blank" rel="noopener noreferrer" (click)="openLink($event, item.url)">{{ 'Open link' | tr }}</a>
+                        </div>
                       }
                       @if (selected() === item.id && tool() === 'write') {
-                        <button type="button" class="move-item" [attr.aria-label]="'Move selected item. Use the arrow keys.' | tr"
-                          (pointerdown)="startMove($event, item)" (pointermove)="moveItem($event)"
-                          (pointerup)="endMove($event)" (lostpointercapture)="endMove($event, true)"
-                          (keydown)="nudge($event, item)">{{ 'Move' | tr }}</button>
+                        <div class="item-actions">
+                          <button type="button" class="move-item" [disabled]="store.busy()" [attr.aria-label]="'Move selected item. Use the arrow keys.' | tr"
+                            (pointerdown)="startMove($event, item)" (pointermove)="moveItem($event)"
+                            (pointerup)="endMove($event)" (lostpointercapture)="endMove($event, true)"
+                            (keydown)="nudge($event, item)">{{ 'Move' | tr }}</button>
+                          <button type="button" class="delete-item" [disabled]="store.busy()" [attr.aria-label]="'Remove selected item' | tr"
+                            (click)="removeItem()">{{ 'Delete' | tr }}</button>
+                        </div>
                       }
                     </div>
                   }
@@ -136,9 +147,6 @@
               </div>
             </div>
           </div>
-          <footer class="paper-footer">
-            <button type="button" class="quiet-button delete-paper" [disabled]="store.busy()" (click)="deletePaper()">{{ 'Delete paper' | tr }}</button>
-          </footer>
         </section>
       } @else {
         <div class="panel notebook-empty">

@@ -29,6 +29,7 @@
 .size-control input { width: 70px; accent-color: var(--accent); }
 .paper-toolbar .toolset button { min-height: 38px; padding-inline: 9px; }
 .asset-actions { gap: 2px; }
+.paste-paper { min-height: 38px; }
 .paper-hint { padding: 4px 14px 10px; font-size: var(--type-xs); color: var(--muted); }
 .paper-message { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 14px; padding: 8px; font-size: var(--type-sm); border: 1px solid var(--border); border-radius: var(--radius); color: var(--error); }
 .paper-stage { padding: clamp(8px, 2vw, 20px); background: #130e20; border-block: 1px solid var(--border); }
@@ -41,10 +42,18 @@
 .paper-item textarea:focus { background: #fffdf8df; }
 .paper-image { display: block; min-height: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; }
 .paper-image img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.move-item { position: absolute; top: -29px; left: -1px; z-index: 1; min-height: 28px; padding: 1px 7px; border: 1px solid #9876c9; border-radius: 5px 5px 0 0; color: #36204d; background: #f0e3ff; font-size: 13px; cursor: move; touch-action: none; }
+.paper-link { display: flex; align-items: stretch; height: 100%; border: 1px solid #cebce5; border-radius: 6px; background: #eee6fa; }
+.paper-link-select { flex: 1 1 auto; min-width: 0; min-height: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; color: #57358c; background: transparent; border: 0; font-size: 20px; }
+.paper-link a { display: grid; place-items: center; max-width: 38%; padding: 0 10px; border-inline-start: 1px solid #cebce5; color: #57358c; font-size: 16px; font-weight: 650; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
+.paper-link :is(button, a):hover { background: #e2d4f5; }
+.item-actions { display: flex; position: absolute; top: -29px; left: -1px; z-index: 1; overflow: hidden; border: 1px solid #9876c9; border-radius: 5px 5px 0 0; background: #f0e3ff; }
+.item-actions button { min-height: 27px; padding: 1px 8px; border: 0; color: #36204d; background: transparent; font-size: 13px; }
+.item-actions button:hover { background: #e2d4f5; }
+.item-actions button:focus-visible { outline-offset: -3px; }
+.item-actions .delete-item { color: #7b274b; border-inline-start: 1px solid #cbb5e5; }
+.move-item { cursor: move; touch-action: none; }
 .paper-ink { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .paper-ink.inking { pointer-events: auto; cursor: crosshair; touch-action: none; }
-.paper-footer { display: flex; justify-content: flex-end; padding: 3px 12px; }
 .delete-paper { color: var(--error); }
 
 @media (max-width: 990px) {
