@@ -20,7 +20,9 @@
 .junction-depleted { background: #8e67ad; transition: width 150ms ease-out; }
 .depleted-p { right: 50%; box-shadow: inset 1px 0 #e8c4ff; }
 .depleted-n { left: 50%; box-shadow: inset -1px 0 #e8c4ff; }
-.junction-interface { left: 50%; border-left: 1px dashed #f7e9ff; }
+.junction-interface { left: 50%; border-left: 1px dashed #f7e9ff; pointer-events: none; }
+[data-part] { cursor: pointer; }
+[data-part]:hover { filter: brightness(1.2); }
 .junction-scale { display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px; margin-top: 6px; color: var(--muted); font-size: var(--type-xs); font-variant-numeric: tabular-nums; }
 .junction-scale span:last-child { text-align: right; }
 

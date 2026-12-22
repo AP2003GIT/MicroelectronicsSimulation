@@ -1,5 +1,6 @@
 import { I18n, TrPipe } from './i18n';
 import type { CursorPositions } from './experiment-state';
+import type { MeasuredData } from './measurement-import';
 import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { formatNumber, type ChartView, type Samples } from './models';
 import { intervalReading, sampleAt } from './plot-measurements';
@@ -22,6 +23,7 @@ const guides = [
 type CursorId = typeof guides[number]['id'];
 const liveColor = '#d4b0ff';
 const pinnedColor = '#8ce2d1';
+const measuredColor = '#ff9aab';
 
 @Component({
   imports: [TrPipe],
@@ -37,18 +39,40 @@ export class LabChart {
   readonly marker = input<Marker>();
   readonly reference = input<Samples>();
   readonly pinned = input<Samples>();
+  readonly measured = input<MeasuredData>();
+  private readonly measuredCurve = computed<Samples | undefined>(() => {
+    const data = this.measured();
+    if (!data) return undefined;
+    const x: number[] = [];
+    const y: number[] = [];
+    let repeats = 0;
+    for (let index = 0; index < data.x.length; index++) {
+      const last = x.length - 1;
+      if (data.x[index] === x[last]) {
+        repeats++;
+        y[last] += (data.y[index] - y[last]) / repeats;
+      } else {
+        x.push(data.x[index]);
+        y.push(data.y[index]);
+        repeats = 1;
+      }
+    }
+    return { x, y };
+  });
   readonly measuring = input(false);
   readonly restoredPositions = input<CursorPositions | undefined>();
   readonly yRange = input<readonly [number, number]>();
   readonly format = formatNumber;
   readonly domain = computed<readonly [number, number]>(() => {
     const range = this.view().xRange;
-    if (range) return range;
     const { x } = this.samples();
     const pinned = this.pinned()?.x;
-    const left = Math.min(x[0], pinned?.[0] ?? x[0]);
-    const right = Math.max(x[x.length - 1], pinned?.[pinned.length - 1] ?? x[x.length - 1]);
-    return left === right ? [left - 0.5, right + 0.5] : [left, right];
+    const [start, end] = range ?? [Math.min(x[0], pinned?.[0] ?? x[0]), Math.max(x.at(-1)!, pinned?.at(-1) ?? x.at(-1)!)];
+    const measured = this.measured()?.x;
+    const left = Math.min(start, measured?.[0] ?? start);
+    const right = Math.max(end, measured?.at(-1) ?? end);
+    const padding = Math.max(0.5, Math.abs(left) * 0.01);
+    return left === right ? [left - padding, right + padding] : [left, right];
   });
   private readonly anchors = signal<{ view: ChartView; positions: Record<CursorId, number> } | null>(null);
   readonly measurements = computed(() => {
@@ -57,6 +81,7 @@ export class LabChart {
     const positions = saved?.view === this.view() ? saved.positions : this.initialPositions();
     const samples = this.samples();
     const pinned = this.pinned();
+    const measured = this.measuredCurve();
     const stepped = this.view().id === 'charge';
     const [min, max] = this.domain();
     const points = guides.map(guide => {
@@ -64,11 +89,14 @@ export class LabChart {
       const live = sampleAt(samples, x, stepped);
       const baseline = pinned && sampleAt(pinned, x, stepped);
       const delta = live === undefined || baseline === undefined ? undefined : live - baseline;
-      return { ...guide, x, live, pinned: baseline, delta };
+      const observed = measured && sampleAt(measured, x);
+      return { ...guide, x, live, pinned: baseline, delta, observed,
+        measuredDelta: live === undefined || observed === undefined ? undefined : live - observed };
     });
     const [a, b] = points;
     const dx = b.x - a.x;
-    return { points, dx, live: intervalReading(a.live, b.live, dx), pinned: intervalReading(a.pinned, b.pinned, dx) };
+    return { points, dx, live: intervalReading(a.live, b.live, dx), pinned: intervalReading(a.pinned, b.pinned, dx),
+      measured: intervalReading(a.observed, b.observed, dx) };
   });
   private readonly cursorIndex = signal(-1);
   readonly cursor = computed<Marker | null>(() => {
@@ -192,8 +220,9 @@ export class LabChart {
     const pinned = this.pinned()?.x;
     const liveLeft = Math.max(min, x[0]);
     const liveRight = Math.min(max, x[x.length - 1]);
-    const overlapLeft = Math.max(liveLeft, pinned?.[0] ?? liveLeft);
-    const overlapRight = Math.min(liveRight, pinned?.[pinned.length - 1] ?? liveRight);
+    const comparison = this.measured()?.x ?? pinned;
+    const overlapLeft = Math.max(liveLeft, comparison?.[0] ?? liveLeft);
+    const overlapRight = Math.min(liveRight, comparison?.at(-1) ?? liveRight);
     const [left, right] = overlapLeft < overlapRight ? [overlapLeft, overlapRight] : [liveLeft, liveRight];
     return { A: left + (right - left) * guides[0].fraction, B: left + (right - left) * guides[1].fraction };
   }
@@ -221,13 +250,15 @@ export class LabChart {
     const reads = this.measurements()?.points.map(point => {
       const live = this.i18n.t('Live') + ' ' + this.format(point.live);
       const pinned = this.pinned() ? '  ·  ' + this.i18n.t('Pinned') + ' ' + this.format(point.pinned) : '';
-      return point.id + '  ·  ' + this.i18n.t(view.x) + ' ' + this.format(point.x) + '  ·  ' + live + pinned;
+      const observed = this.measured() ? '  ·  ' + this.i18n.t('Measured') + ' ' + this.format(point.observed) : '';
+      return point.id + '  ·  ' + this.i18n.t(view.x) + ' ' + this.format(point.x) + '  ·  ' + live + pinned + observed;
     }) ?? [];
     const output = document.createElement('canvas');
     output.width = width;
     const modelScale = model ? Math.min(956 / model.width, 350 / model.height) : 0;
     const modelHeight = model ? Math.ceil(model.height * modelScale) + 16 : 0;
-    output.height = modelHeight + height + 134 + (settings.length + reads.length) * 23;
+    const measured = this.measured();
+    output.height = modelHeight + height + 134 + (settings.length + reads.length + Number(!!measured)) * 23;
     const ctx = output.getContext('2d')!;
     ctx.fillStyle = '#1e162e';
     ctx.fillRect(0, 0, output.width, output.height);
@@ -250,7 +281,11 @@ export class LabChart {
       ctx.fillText('┄ ' + this.i18n.t('Pinned run'), 624, 91, 340);
     }
     ctx.fillStyle = '#e2d3f0';
-    [...reads, ...settings].forEach((line, index) => ctx.fillText(line, 22, height + 146 + index * 23, width - 44));
+    const source = measured ? [this.i18n.t('Measured data') + ' · ' + measured.name] : [];
+    [...source, ...reads, ...settings].forEach((line, index) => {
+      ctx.fillStyle = measured && index === 0 ? measuredColor : '#e2d3f0';
+      ctx.fillText(line, 22, height + 146 + index * 23, width - 44);
+    });
     return output;
   }
 
@@ -261,6 +296,7 @@ export class LabChart {
     const marker = this.marker();
     const reference = this.reference();
     const pinned = this.pinned();
+    const measured = this.measured();
     const measurements = this.measurements();
     const cursor = measurements ? null : this.cursor();
     const yRange = this.yRange() ?? view.yRange;
@@ -279,7 +315,9 @@ export class LabChart {
     const [xMin, xMax] = this.domain();
     const pinnedY = pinned?.y ?? [];
     const referenceY = reference?.y ?? [];
-    const [yMin, yMax] = yRange ?? [Math.min(0, ...samples.y, ...pinnedY, ...referenceY), Math.max(0, ...samples.y, ...pinnedY, ...referenceY)];
+    const [start, end] = yRange ?? [Math.min(0, ...samples.y, ...pinnedY, ...referenceY), Math.max(0, ...samples.y, ...pinnedY, ...referenceY)];
+    const yMin = Math.min(start, ...(measured?.y ?? []));
+    const yMax = Math.max(end, ...(measured?.y ?? []));
     const yStep = this.tickStep(yMax - yMin || 1);
     const low = Math.floor(yMin / yStep) * yStep;
     const high = (Math.ceil(yMax / yStep) || (yMin === 0 ? 5 : 0)) * yStep;
@@ -355,6 +393,17 @@ export class LabChart {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    if (measured) {
+      ctx.beginPath();
+      measured.x.forEach((x, index) => {
+        const px = toX(x);
+        const py = toY(measured.y[index]);
+        ctx.moveTo(px + 3, py);
+        ctx.arc(px, py, 3, 0, 2 * Math.PI);
+      });
+      ctx.fillStyle = measuredColor;
+      ctx.fill();
+    }
     if (marker) this.dot(ctx, toX(marker.x), toY(marker.y), '#ffffff');
     if (cursor && cursor.x >= xMin && cursor.x <= xMax && cursor.y >= low && cursor.y <= high) {
       this.line(ctx, toX(cursor.x), top, toX(cursor.x), bottom, '#bba0d2');
@@ -372,6 +421,7 @@ export class LabChart {
         ctx.fillText(point.id, labelX, top + (close && point.id === 'B' ? 19 : 4));
         if (point.live !== undefined) this.dot(ctx, x, toY(point.live), point.color);
         if (point.pinned !== undefined) this.dot(ctx, x, toY(point.pinned), pinnedColor);
+        if (point.observed !== undefined) this.dot(ctx, x, toY(point.observed), measuredColor);
       }
     }
     ctx.restore();

@@ -7,6 +7,7 @@ import { Diagram, diagramHeight, diagramWidth, tone } from './flat-diagram';
 import { drawDiffusion, drawQuantum } from './flat-wave';
 import { TrPipe } from './i18n';
 import type { Result } from './models';
+import { ModelInspection } from './model-inspector';
 
 export type FlatKind = Exclude<SceneKind, DeviceKind>;
 
@@ -34,7 +35,7 @@ const movingCircuits = new Set<CircuitKind>([
       </div>
     }
     <canvas #canvas role="img" [attr.aria-label]="('2D view' | tr) + '. ' + description()"
-      [attr.data-model]="kind()" width="560" height="230"></canvas>
+      [attr.data-model]="kind()" width="560" height="230" (click)="pickPart($event)"></canvas>
     @if (animatedCircuit()) {
       <button type="button" class="quiet-button motion-control" (click)="playing.update(toggle)">
         {{ (playing() ? 'Pause motion' : 'Play motion') | tr }}
@@ -44,6 +45,7 @@ const movingCircuits = new Set<CircuitKind>([
   styles: `
     :host { display: block; min-width: 0; }
     canvas { display: block; width: 100%; height: auto; aspect-ratio: 560 / 230; background: var(--plot); border: 1px solid var(--border); border-radius: var(--radius); }
+    canvas[data-model="sram"] { cursor: crosshair; }
     .flat-controls { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 8px; }
     .motion-control { margin-top: 4px; }
   `,
@@ -61,11 +63,24 @@ export class FlatView {
   protected readonly toggle = (playing: boolean) => !playing;
   protected readonly playing = signal(false);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly inspection = inject(ModelInspection);
   private readonly width = signal(0);
   private elapsed = 0;
   private lastTime = 0;
   private frame = 0;
   private activeKind?: FlatKind;
+
+  protected pickPart(event: MouseEvent) {
+    if (this.kind() !== 'sram') return;
+    const canvas = this.canvas().nativeElement;
+    const bounds = canvas.getBoundingClientRect();
+    const scale = Math.min(canvas.clientWidth / diagramWidth, canvas.clientHeight / diagramHeight);
+    const x = (event.clientX - bounds.left - canvas.clientLeft - (canvas.clientWidth - diagramWidth * scale) / 2) / scale;
+    const y = (event.clientY - bounds.top - canvas.clientTop - (canvas.clientHeight - diagramHeight * scale) / 2) / scale;
+    if (y < 86 || y > 214) return;
+    if (Math.abs(x - 184) <= 35) this.inspection.select('sram', 'q');
+    if (Math.abs(x - 376) <= 35) this.inspection.select('sram', 'qb');
+  }
 
   constructor() {
     const observer = new ResizeObserver(([entry]) => this.width.set(entry.contentRect.width));

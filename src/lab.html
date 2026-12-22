@@ -203,9 +203,11 @@
               <h2>{{ lab.label | tr }}</h2>
               <p>{{ lab.prompt ? (lab.prompt | tr) : i18n.modelText('exercise', model().id, model().exercise) }}</p>
               <div class="lab-actions">
-                <button type="button" class="csv-button lab-play" [disabled]="loading() || !!error()" (click)="togglePlayback()">
-                  {{ (playing() ? 'Pause' : 'Play') | tr }}
-                </button>
+                @if (!lab.fixed) {
+                  <button type="button" class="csv-button lab-play" [disabled]="loading() || !!error()" (click)="togglePlayback()">
+                    {{ (playing() ? 'Pause' : 'Play') | tr }}
+                  </button>
+                }
                 <button type="button" class="quiet-button" (click)="requestedView.set('guide')">{{ 'Back to guide' | tr }}</button>
               </div>
             </section>
@@ -220,6 +222,9 @@
             <diffusion-view [result]="reading()" [error]="error()" [(threeD)]="modelThreeD"></diffusion-view>
           } @else if (circuitKind(); as circuit) {
             <circuit-view [kind]="circuit" [result]="reading()" [error]="error()" [(threeD)]="modelThreeD"></circuit-view>
+          }
+          @if (reading(); as result) {
+            <nano-model-inspector [model]="model().id" [result]="result" [values]="values()"></nano-model-inspector>
           }
         </div>
         @if (selectedView === 'split') {
@@ -280,7 +285,10 @@
                 </table>
               </details>
             }
-            <lab-chart #experimentChart [view]="view()" [samples]="data" [band]="band()" [marker]="marker()"
+            @for (plot of [view()]; track plot) {
+              <nano-measurement-import [view]="plot" [overlay]="measured()" (overlayChange)="setMeasured($event)"></nano-measurement-import>
+            }
+            <lab-chart #experimentChart [view]="view()" [samples]="data" [band]="band()" [marker]="marker()" [measured]="measured()"
               [reference]="reference()" [pinned]="pinnedSamples()" [measuring]="measuring()" [restoredPositions]="restoredPositions()"
               [yRange]="fluxRange()"></lab-chart>
             @if (reading(); as result) {
@@ -371,6 +379,37 @@
                     </li>
                   }
                 </ol>
+              } @else if (guidedLab(); as guide) {
+                <div class="lab-prediction">
+                  <p>{{ guide.question | tr }}</p>
+                  <div class="view-group" role="group" [attr.aria-label]="'Your prediction' | tr">
+                    @for (choice of guide.choices; track choice) {
+                      <button type="button" [attr.aria-pressed]="guidePredictions()[model().id] === choice"
+                        (click)="recordPrediction(choice)">{{ choice | tr }}</button>
+                    }
+                  </div>
+                </div>
+                <ol class="guided-steps">
+                  @for (step of guide.steps; track step.label) {
+                    <li>
+                      <button type="button" class="csv-button lab-load" (click)="startLab(step)">{{ step.label | tr }}</button>
+                      <p>{{ step.prompt | tr }}</p>
+                      @if (guideResults()[step.reading!]; as result) {
+                        @if ('width' in result) {
+                          <p class="lab-result">{{ 'Depletion width' | tr }} · {{ format(result.width) }} µm</p>
+                        } @else {
+                          <p class="lab-result">{{ 'Output range' | tr }} · {{ format(result.low) }}–{{ format(result.high) }} V · {{ result.rail | tr }}</p>
+                        }
+                      }
+                    </li>
+                  }
+                </ol>
+                <label class="guide-observation">
+                  <strong>{{ 'Your observations' | tr }}</strong>
+                  <span>{{ guide.observationPrompt | tr }}</span>
+                  <textarea #observation rows="3" [maxLength]="observationLimit" [value]="guideNotes()[model().id] ?? ''"
+                    (input)="recordObservation(observation.value)"></textarea>
+                </label>
               } @else {
                 <div class="lab-actions">
                   @for (step of guidedSteps(); track step.label) {
@@ -409,6 +448,9 @@
         [restoring]="restoring()" (reopen)="restoreExperiment($event)"></nano-saved-experiments>
       @for (entry of [model()]; track entry.id) {
         <nano-parameter-sweep [model]="entry" [values]="values()"></nano-parameter-sweep>
+        @if (entry.parameters.length >= 2) {
+          <nano-parameter-grid [model]="entry" [values]="values()" (reopen)="openGridCell($event)"></nano-parameter-grid>
+        }
       }
     </div>
   </div>

@@ -40,6 +40,7 @@ export function createDeviceMesh(kind: DeviceKind) {
     const right = box(colors.n, 0, 0, 0, 1, 1.25, 3);
     const band = box(colors.depletion, 0, 0, 0, 1, 1.27, 3.02);
     const junction = box(0xf6dbff, 0, 0, 0, 0.016, 1.28, 3.03);
+    band.userData['part'] = junction.userData['part'] = 'depletion';
     update = ([p, n]) => {
       const pWidth = 3 * p;
       const nWidth = 3 * n;
@@ -57,10 +58,11 @@ export function createDeviceMesh(kind: DeviceKind) {
       box(colors.n, x, 0.18, 0, 1.4, 0.42, 3.09);
       box(colors.contact, x, 0.51, -0.1, 1.04, 0.24, 1.85);
     }
-    box(colors.oxide, 0, 0.44, -0.16, 3.2, 0.1, 2.76);
+    box(colors.oxide, 0, 0.44, -0.16, 3.2, 0.1, 2.76).userData['part'] = 'oxide';
     box(colors.gate, 0, 0.74, -0.16, 3.2, 0.5, 2.7);
     channel = channelGeometry();
     const strip = new Mesh(channel, material(colors.inversion));
+    strip.userData['part'] = 'channel';
     strip.frustumCulled = false;
     group.add(strip);
     update = ([source, drain]) => {
@@ -72,6 +74,7 @@ export function createDeviceMesh(kind: DeviceKind) {
     const depletion = box(colors.depletion, 0, 0, 0, 4.6, 0.85, 3.105);
     const carrierSheet = box(colors.inversion, 0, 0.476, 0, 4.6, 0.035, 3.12);
     const oxide = box(colors.oxide, 0, 0, -0.16, 4.6, 0.12, 2.75);
+    oxide.userData['part'] = 'oxide';
     const gate = box(colors.gate, 0, 0, -0.16, 4.6, 0.37, 2.75);
     update = ([depth, oxideNm, sheet]) => {
       const height = depth * 0.9;

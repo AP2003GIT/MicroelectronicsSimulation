@@ -2,6 +2,7 @@ import { I18n, TrPipe } from './i18n';
 import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core';
 import { inversionProfile, type DeviceKind } from './device-geometry';
 import { DeviceModel3d } from './device-model-3d';
+import { ModelInspection } from './model-inspector';
 import { formatNumber, type Result } from './models';
 
 @Component({
@@ -13,6 +14,7 @@ import { formatNumber, type Result } from './models';
 })
 export class DeviceSection {
   private readonly i18n = inject(I18n);
+  protected readonly inspection = inject(ModelInspection);
   readonly kind = input.required<DeviceKind>();
   readonly result = input<Result | null>(null);
   readonly error = input('');

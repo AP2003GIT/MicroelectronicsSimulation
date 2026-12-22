@@ -1,4 +1,5 @@
 import { decodeExperiment } from './experiment-state';
+import { guidedLabs, observationLimit } from './guided-labs';
 import type { ModelId } from './models';
 
 export const workbenchViews = [
@@ -20,11 +21,16 @@ export interface RecentExperiment {
 
 export function readWorkbench(data: string) {
   const recent: RecentExperiment[] = [];
+  const guideNotes: Partial<Record<ModelId, string>> = {};
   let balance = 50;
   try {
     const stored = JSON.parse(data);
-    if (stored?.version !== 1) return { recent, balance };
+    if (stored?.version !== 1) return { recent, balance, guideNotes };
     if (Number.isFinite(stored.balance)) balance = Math.min(splitMax, Math.max(splitMin, stored.balance));
+    for (const key of Object.keys(guidedLabs) as ModelId[]) {
+      const note = stored.guideNotes?.[key];
+      if (typeof note === 'string') guideNotes[key] = note.slice(0, observationLimit);
+    }
     for (const entry of Array.isArray(stored.recent) ? stored.recent.slice(0, recentLimit) : []) {
       try {
         const { modelId, plotId, values } = decodeExperiment({ ...entry, version: 1, appVersion: '' });
@@ -38,5 +44,5 @@ export function readWorkbench(data: string) {
   } catch {
     // An empty or unreadable session starts from the normal defaults.
   }
-  return { recent, balance };
+  return { recent, balance, guideNotes };
 }

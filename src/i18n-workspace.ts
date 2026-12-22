@@ -1,5 +1,37 @@
 // Source ¦ Serbian Latin ¦ German ¦ French ¦ Spanish ¦ Russian ¦ Simplified Chinese ¦ Croatian override
 export const workspaceMessages = `
+Measured data¦Izmereni podaci¦Messdaten¦Données mesurées¦Datos medidos¦Измеренные данные¦实测数据¦Izmjereni podaci
+Measured¦Izmereno¦Gemessen¦Mesuré¦Medido¦Измерено¦实测值¦Izmjereno
+Live − measured¦Simulacija − merenje¦Simulation − Messung¦Simulation − mesure¦Simulación − medición¦Модель − измерение¦仿真值 − 实测值¦Simulacija − mjerenje
+Import CSV¦Uvezi CSV¦CSV importieren¦Importer un CSV¦Importar CSV¦Импорт CSV¦导入 CSV¦Uvezi CSV
+First row contains column names¦Prvi red sadrži nazive kolona¦Erste Zeile enthält Spaltennamen¦La première ligne contient les noms de colonnes¦La primera fila contiene los nombres de columnas¦Первая строка содержит названия столбцов¦首行包含列名¦Prvi red sadrži nazive stupaca
+X column¦Kolona za X¦X-Spalte¦Colonne X¦Columna X¦Столбец X¦X 列¦Stupac za X
+Y column¦Kolona za Y¦Y-Spalte¦Colonne Y¦Columna Y¦Столбец Y¦Y 列¦Stupac za Y
+X input unit¦Ulazna jedinica za X¦Eingabeeinheit für X¦Unité d’entrée X¦Unidad de entrada X¦Входная единица X¦X 输入单位¦Ulazna jedinica za X
+Y input unit¦Ulazna jedinica za Y¦Eingabeeinheit für Y¦Unité d’entrée Y¦Unidad de entrada Y¦Входная единица Y¦Y 输入单位¦Ulazna jedinica za Y
+Plot units¦Jedinice grafikona¦Einheiten des Diagramms¦Unités du graphique¦Unidades del gráfico¦Единицы графика¦图表单位¦Jedinice grafikona
+Overlay points¦Prikaži merne tačke¦Messpunkte einblenden¦Superposer les points¦Superponer puntos¦Наложить точки¦叠加数据点¦Prikaži mjerne točke
+Remove measured data¦Ukloni izmerene podatke¦Messdaten entfernen¦Retirer les données mesurées¦Quitar datos medidos¦Удалить измеренные данные¦移除实测数据¦Ukloni izmjerene podatke
+Lab report¦Laboratorijski izveštaj¦Laborbericht¦Rapport de laboratoire¦Informe de laboratorio¦Лабораторный отчёт¦实验报告¦Laboratorijski izvještaj
+Export lab report¦Izvezi laboratorijski izveštaj¦Laborbericht exportieren¦Exporter le rapport de laboratoire¦Exportar informe de laboratorio¦Экспорт лабораторного отчёта¦导出实验报告¦Izvezi laboratorijski izvještaj
+Select papers to include¦Izaberi stranice za izveštaj¦Seiten für den Bericht auswählen¦Sélectionner les pages à inclure¦Seleccionar las páginas que se incluirán¦Выберите страницы для отчёта¦选择要纳入的笔记页¦Odaberi stranice za izvještaj
+Download PDF¦Preuzmi PDF¦PDF herunterladen¦Télécharger le PDF¦Descargar PDF¦Скачать PDF¦下载 PDF¦Preuzmi PDF
+Building report…¦Pravljenje izveštaja…¦Bericht wird erstellt…¦Création du rapport…¦Generando informe…¦Создание отчёта…¦正在生成报告…¦Izrada izvještaja…
+Report caption¦Opis slike u izveštaju¦Bildunterschrift für den Bericht¦Légende pour le rapport¦Pie de figura para el informe¦Подпись к рисунку в отчёте¦报告图注¦Opis slike u izvještaju
+Capture¦Snimak¦Aufnahme¦Capture¦Captura¦Снимок¦快照¦Snimka
+Two-parameter sweep¦Promena dva parametra¦Zweiparameter-Sweep¦Balayage de deux paramètres¦Barrido de dos parámetros¦Перебор двух параметров¦双参数扫描¦Promjena dvaju parametara
+Horizontal axis¦Horizontalna osa¦Horizontale Achse¦Axe horizontal¦Eje horizontal¦Горизонтальная ось¦横轴¦Vodoravna os
+Vertical axis¦Vertikalna osa¦Vertikale Achse¦Axe vertical¦Eje vertical¦Вертикальная ось¦纵轴¦Okomita os
+Output quantity¦Izlazna veličina¦Ausgangsgröße¦Grandeur de sortie¦Magnitud de salida¦Выходная величина¦输出量¦Izlazna veličina
+Maximum points per axis¦Najviše tačaka po osi¦Maximale Punkte pro Achse¦Nombre maximal de points par axe¦Máximo de puntos por eje¦Максимум точек на ось¦每轴最大点数¦Najviše točaka po osi
+Run heatmap¦Izračunaj mapu vrednosti¦Heatmap berechnen¦Calculer la carte thermique¦Calcular mapa de calor¦Построить тепловую карту¦生成热图¦Izračunaj kartu vrijednosti
+Select a cell to open the experiment at those settings.¦Izaberi ćeliju da otvoriš eksperiment sa tim podešavanjima.¦Wähle eine Zelle, um das Experiment mit diesen Einstellungen zu öffnen.¦Sélectionnez une cellule pour ouvrir l’expérience avec ces réglages.¦Selecciona una celda para abrir el experimento con esos ajustes.¦Выберите ячейку, чтобы открыть эксперимент с её настройками.¦选择单元格即可按对应设置打开实验。¦Odaberi ćeliju da otvoriš eksperiment s tim postavkama.
+Inspect model parts¦Ispitaj delove modela¦Modellteile untersuchen¦Examiner les éléments du modèle¦Inspeccionar las partes del modelo¦Изучить части модели¦查看模型部件¦Ispitaj dijelove modela
+Select a part in the model or use the buttons.¦Izaberi deo u modelu ili koristi dugmad.¦Wähle ein Teil im Modell oder nutze die Schaltflächen.¦Sélectionnez un élément dans le modèle ou utilisez les boutons.¦Selecciona una parte en el modelo o usa los botones.¦Выберите часть модели или воспользуйтесь кнопками.¦点击模型部件或使用按钮。¦Odaberi dio u modelu ili upotrijebi gumbe.
+Oxide thickness¦Debljina oksida¦Oxiddicke¦Épaisseur de l’oxyde¦Espesor del óxido¦Толщина оксида¦氧化层厚度¦Debljina oksida
+Node voltage¦Napon čvora¦Knotenspannung¦Tension du nœud¦Tensión del nodo¦Напряжение узла¦节点电压¦Napon čvora
+Large signal¦Veliki signal¦Großsignal¦Grand signal¦Señal grande¦Большой сигнал¦大信号¦Veliki signal
+Your observations¦Tvoja zapažanja¦Deine Beobachtungen¦Vos observations¦Tus observaciones¦Ваши наблюдения¦你的观察记录¦Tvoja zapažanja
 Saved experiments¦Sačuvani eksperimenti¦Gespeicherte Experimente¦Expériences enregistrées¦Experimentos guardados¦Сохранённые эксперименты¦已保存的实验¦Spremljeni pokusi
 Experiment name¦Naziv eksperimenta¦Name des Experiments¦Nom de l’expérience¦Nombre del experimento¦Название эксперимента¦实验名称¦Naziv pokusa
 Save experiment¦Sačuvaj eksperiment¦Experiment speichern¦Enregistrer l’expérience¦Guardar experimento¦Сохранить эксперимент¦保存实验¦Spremi pokus

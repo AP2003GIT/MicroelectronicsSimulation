@@ -224,6 +224,7 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
 .run-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; color: var(--muted); font-size: var(--type-xs); }
 .run-legend i { display: inline-block; width: 23px; margin-right: 4px; vertical-align: 0.2em; border-top: 2px solid #d4b0ff; }
 .run-legend .pinned-trace { border-top: 2px dashed #8ce2d1; }
+.run-legend .measured-trace { width: 7px; height: 7px; margin-inline: 7px 10px; vertical-align: 0.05em; border: 0; border-radius: 50%; background: #ff9aab; }
 .cursor-panel { display: grid; gap: 10px; margin-top: 10px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--type-sm); }
 .cursor-hint { color: var(--muted); font-size: var(--type-xs); }
 .cursor-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 8px; }
@@ -296,7 +297,7 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
   display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px;
 }
 .experiment-save label, .sweep-controls label, .sweep-result-actions label { display: grid; gap: 4px; min-width: 0; }
-.experiment-save input, .sweep-controls input, .sweep-controls select, .sweep-result-actions select {
+.experiment-save input, .sweep-controls input, .sweep-controls select, .sweep-result-actions select, .grid-controls fieldset :is(input, select) {
   min-height: 38px; max-width: 100%; padding: 6px 8px; color: var(--text); background: var(--plot);
   border: 1px solid var(--border); border-radius: var(--radius); font: inherit;
 }

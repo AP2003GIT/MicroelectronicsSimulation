@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -47,6 +48,7 @@ public final class LabServer {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.createContext("/api/simulations/", LabServer::simulate);
         server.createContext("/api/sweeps/", LabServer::sweep);
+        server.createContext("/api/grids/", LabServer::grid);
         for (boolean experiments : new boolean[]{false, true}) {
             var store = new NotebookStore(experiments);
             server.createContext(store.route(), store::handle);
@@ -110,6 +112,79 @@ public final class LabServer {
                 error(exchange, 400, exception.getMessage());
             }
         }
+    }
+
+    private static void grid(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            if (!exchange.getRequestMethod().equals("GET")) {
+                exchange.getResponseHeaders().set("Allow", "GET");
+                error(exchange, 405, "Use GET to run a two-parameter sweep.");
+                return;
+            }
+            String model = exchange.getRequestURI().getPath().substring("/api/grids/".length());
+            if (!MODELS.contains(model)) {
+                error(exchange, 404, "Unknown model.");
+                return;
+            }
+            try {
+                var base = parseQuery(exchange.getRequestURI().getRawQuery());
+                String xKey = base.remove("gridX");
+                String yKey = base.remove("gridY");
+                String metric = base.remove("gridMetric");
+                var xValues = gridAxis(base.remove("gridXValues"));
+                var yValues = gridAxis(base.remove("gridYValues"));
+                if (xKey == null || yKey == null || xKey.equals(yKey) || !base.containsKey(xKey) || !base.containsKey(yKey)) {
+                    throw new IllegalArgumentException("Choose two different model parameters.");
+                }
+                var used = new HashSet<String>();
+                var parameters = new HashMap<String, String>(base) {
+                    @Override public String get(Object key) {
+                        if (key instanceof String name) used.add(name);
+                        return super.get(key);
+                    }
+                };
+                var output = new StringJoiner(",", "[", "]");
+                boolean hasMetric = false;
+                for (String y : yValues) {
+                    parameters.put(yKey, y);
+                    var row = new StringJoiner(",", "[", "]");
+                    for (String x : xValues) {
+                        parameters.put(xKey, x);
+                        DeviceModels.Simulation simulation;
+                        try {
+                            simulation = DeviceModels.simulate(model, parameters);
+                        } catch (IllegalArgumentException exception) {
+                            // A physical constraint can make some combinations invalid.
+                            row.add("null");
+                            continue;
+                        }
+                        if (!used.contains(xKey) || !used.contains(yKey)) throw new IllegalArgumentException("Choose two model parameters.");
+                        if (metric == null || !simulation.metrics().containsKey(metric)) throw new IllegalArgumentException("Choose an output quantity.");
+                        hasMetric = true;
+                        Double value = simulation.metrics().get(metric);
+                        row.add(value != null && Double.isFinite(value) ? value.toString() : "null");
+                    }
+                    output.add(row.toString());
+                }
+                if (!hasMetric) throw new IllegalArgumentException("No readings. Check the ranges and output quantity.");
+                exchange.getResponseHeaders().set("Cache-Control", "no-store");
+                respond(exchange, 200, "application/json", output.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (IllegalArgumentException exception) {
+                error(exchange, 400, exception.getMessage());
+            }
+        }
+    }
+
+    private static String[] gridAxis(String input) {
+        String[] values = input == null ? new String[0] : input.split(",", -1);
+        if (values.length < 2 || values.length > 15) throw new IllegalArgumentException("Use 2 to 15 values per axis.");
+        BigDecimal previous = null;
+        for (String value : values) {
+            BigDecimal point = sweepNumber(value);
+            if (previous != null && previous.compareTo(point) >= 0) throw new IllegalArgumentException("Grid values must increase.");
+            previous = point;
+        }
+        return values;
     }
 
     private static BigDecimal sweepNumber(String input) {

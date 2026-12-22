@@ -1,7 +1,8 @@
-@if (pinned()) {
+@if (pinned() || measured()) {
   <div class="run-legend" [attr.aria-label]="'Plot legend' | tr">
     <span><i class="live-trace" aria-hidden="true"></i> {{ 'Live run' | tr }}</span>
-    <span><i class="pinned-trace" aria-hidden="true"></i> {{ 'Pinned run' | tr }}</span>
+    @if (pinned()) { <span><i class="pinned-trace" aria-hidden="true"></i> {{ 'Pinned run' | tr }}</span> }
+    @if (measured()) { <span><i class="measured-trace" aria-hidden="true"></i> {{ 'Measured data' | tr }}</span> }
   </div>
 }
 
@@ -45,6 +46,10 @@
               <span>{{ 'Pinned' | tr }} <strong [attr.data-pinned-cursor]="point.id">{{ format(point.pinned) }}</strong></span>
               <span>{{ 'Live − pinned' | tr }} <strong>{{ format(point.delta) }}</strong></span>
             }
+            @if (measured()) {
+              <span>{{ 'Measured' | tr }} <strong [attr.data-measured-cursor]="point.id">{{ format(point.observed) }}</strong></span>
+              <span>{{ 'Live − measured' | tr }} <strong>{{ format(point.measuredDelta) }}</strong></span>
+            }
           </div>
         </div>
       }
@@ -55,22 +60,25 @@
           <th scope="col">B − A</th>
           <th scope="col">{{ 'Live run' | tr }}</th>
           @if (pinned()) { <th scope="col">{{ 'Pinned run' | tr }}</th> }
+          @if (measured()) { <th scope="col">{{ 'Measured' | tr }}</th> }
         </tr>
       </thead>
       <tbody>
         <tr>
           <th scope="row">Δx</th>
-          <td [attr.colspan]="pinned() ? 2 : 1">{{ format(reading.dx) }}</td>
+          <td [attr.colspan]="1 + (pinned() ? 1 : 0) + (measured() ? 1 : 0)">{{ format(reading.dx) }}</td>
         </tr>
         <tr>
           <th scope="row">Δy</th>
           <td>{{ format(reading.live?.dy) }}</td>
           @if (pinned()) { <td>{{ format(reading.pinned?.dy) }}</td> }
+          @if (measured()) { <td>{{ format(reading.measured?.dy) }}</td> }
         </tr>
         <tr>
           <th scope="row">{{ 'Slope (Δy / Δx)' | tr }}</th>
           <td>{{ format(reading.live?.slope) }}</td>
           @if (pinned()) { <td>{{ format(reading.pinned?.slope) }}</td> }
+          @if (measured()) { <td>{{ format(reading.measured?.slope) }}</td> }
         </tr>
       </tbody>
     </table>

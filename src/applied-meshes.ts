@@ -458,8 +458,10 @@ export function createAppliedMesh(kind: AppliedKind) {
         box(pink, [x, -0.4, -1.15], [0.64, 0.31, 0.55]);
         box(blue, [x, -0.4, 1.15], [0.64, 0.31, 0.55]);
         rod(tint, [x, -0.35, 0.12 * side], [-x, -0.35, 0.84 * side]);
+        const data = box(tint, [x, 0, 0], [0.42, 1, 0.42]);
+        data.userData['part'] = side < 0 ? 'q' : 'qb';
         return {
-          tint, data: box(tint, [x, 0, 0], [0.42, 1, 0.42]),
+          tint, data,
           access: box(amber, [side * 2, -0.34, 0], [0.52, 0.4, 0.66]),
         };
       });

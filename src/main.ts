@@ -11,6 +11,10 @@ import { appVersion, decodeExperiment, type CursorPositions, type ExperimentStat
 import { Notebook } from './notebook';
 import { ParameterEntry, sliderStep } from './parameter-entry';
 import { ParameterSweep } from './parameter-sweep';
+import { ParameterGrid } from './parameter-grid';
+import { MeasurementImport, type MeasuredData } from './measurement-import';
+import { ModelInspector } from './model-inspector';
+import { guidedLabs, guideSteps, observationLimit, observeLab, type GuideResult, type LabReading, type LabStep, type SramStep } from './guided-labs';
 import modelChecks from './model-checks.json';
 import { SavedExperiments } from './saved-experiments';
 import { QuantumView } from './quantum-view';
@@ -27,17 +31,9 @@ interface PinnedRun {
   result: Result;
 }
 
-type SramStep = 'weak' | 'strong';
-interface LabStep {
-  label: string;
-  prompt: string;
-  values: Record<string, number>;
-  comparison?: SramStep;
-}
-
 @Component({
   selector: 'nano-lab',
-  imports: [NgTemplateOutlet, LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, SavedExperiments, ParameterEntry, ParameterSweep, TrPipe],
+  imports: [NgTemplateOutlet, LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, SavedExperiments, ParameterEntry, ParameterSweep, ParameterGrid, MeasurementImport, ModelInspector, TrPipe],
   templateUrl: './lab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -81,6 +77,9 @@ class NanoLab {
   readonly workbenchViews = workbenchViews;
   readonly values = signal(defaults(models[0]));
   readonly viewId = signal(models[0].views[0].id);
+  private readonly overlays = signal(new Map<string, MeasuredData>());
+  private readonly overlayKey = computed(() => this.model().id + ':' + this.viewId());
+  readonly measured = computed(() => this.overlays().get(this.overlayKey()));
   readonly reading = signal<Result | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
@@ -91,17 +90,12 @@ class NanoLab {
   readonly activeLab = signal<LabStep | null>(null);
   readonly prediction = signal<'holds' | 'flips' | null>(null);
   readonly sramBenchmarks = signal<Partial<Record<SramStep, { q: number; qb: number }>>>({});
-  readonly guidedSteps = computed<LabStep[]>(() => {
-    const model = this.model();
-    const presets = model.presets;
-    if (model.id !== 'sram') return presets.map(preset => ({ ...preset, prompt: '' }));
-    return [
-      { ...presets.find(preset => preset.label === 'Weak write')!, comparison: 'weak',
-        prompt: 'Watch Q and its complement. At 12 ns, is Q still higher?' },
-      { ...presets.find(preset => preset.label === 'Write a zero')!, comparison: 'strong',
-        prompt: 'Keep the starting bit and supply the same. Watch whether stronger access pulls Q below its complement.' },
-    ];
-  });
+  readonly guidedSteps = computed(() => guideSteps(this.model()));
+  readonly guidedLab = computed(() => guidedLabs[this.model().id]);
+  readonly guidePredictions = signal<Partial<Record<ModelId, string>>>({});
+  readonly guideResults = signal<Partial<Record<LabReading, GuideResult>>>({});
+  readonly guideNotes = signal<Partial<Record<ModelId, string>>>({});
+  readonly observationLimit = observationLimit;
   readonly restoredPositions = signal<CursorPositions | undefined>(undefined);
   private readonly chart = viewChild<LabChart>('experimentChart');
   private readonly modelPane = viewChild<ElementRef<HTMLElement>>('modelPane');
@@ -251,13 +245,14 @@ class NanoLab {
         view: this.requestedView(), threeD: this.modelThreeD() };
       const recent = [entry, ...untracked(this.recent).filter(item => item.modelId !== modelId)].slice(0, recentLimit);
       this.recent.set(recent);
-      this.i18n.saveWorkbench(JSON.stringify({ version: 1, recent, balance: this.splitBalance() }));
+      this.i18n.saveWorkbench(JSON.stringify({ version: 1, recent, balance: this.splitBalance(), guideNotes: this.guideNotes() }));
     });
     this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.closeNotebook(), data => {
       if (this.sessionReady()) return;
-      const { recent, balance } = readWorkbench(data);
+      const { recent, balance, guideNotes } = readWorkbench(data);
       this.recent.set(recent);
       this.splitBalance.set(balance);
+      this.guideNotes.set(guideNotes);
       if (recent[0]) {
         this.reading.set(null);
         this.loadWorkbenchModel(models.find(model => model.id === recent[0].modelId)!, recent[0]);
@@ -328,13 +323,27 @@ class NanoLab {
     this.schedule(0);
   }
 
+  openGridCell(values: Record<string, number>) {
+    this.applyPreset(values);
+    this.requestedView.set(this.splitAvailable() ? 'split' : 'plot');
+    window.scrollTo(0, 0);
+  }
+
   startLab(step: LabStep) {
     const { parameter } = this.sweep();
-    this.applyPreset({ ...step.values, [parameter.key]: parameter.min });
+    this.applyPreset(step.fixed ? step.values : { ...step.values, [parameter.key]: parameter.min });
     this.activeLab.set(step);
     this.selectPlot(this.model().views[0].id);
     this.requestedView.set(this.splitAvailable() ? 'split' : 'plot');
     window.scrollTo(0, 0);
+  }
+
+  recordPrediction(choice: string) {
+    this.guidePredictions.update(choices => ({ ...choices, [this.model().id]: choice }));
+  }
+
+  recordObservation(note: string) {
+    this.guideNotes.update(notes => ({ ...notes, [this.model().id]: note.slice(0, observationLimit) }));
   }
 
   loadReferenceCheck() {
@@ -350,7 +359,7 @@ class NanoLab {
   }
 
   setParameter(key: string, value: number) {
-    if (key !== this.sweep().parameter.key) this.activeLab.set(null);
+    if (key !== this.sweep().parameter.key || this.activeLab()?.fixed) this.activeLab.set(null);
     this.values.update(current => ({ ...current, [key]: value }));
     this.schedule(32, true);
   }
@@ -391,6 +400,13 @@ class NanoLab {
   selectPlot(id: string) {
     if (id !== this.viewId()) this.restoredPositions.set(undefined);
     this.viewId.set(id);
+  }
+
+  setMeasured(data: MeasuredData | undefined) {
+    const overlays = new Map(this.overlays());
+    if (data) overlays.set(this.overlayKey(), data);
+    else overlays.delete(this.overlayKey());
+    this.overlays.set(overlays);
   }
 
   sendToNotebook(includeModel = false) {
@@ -555,9 +571,12 @@ class NanoLab {
       if (controller.signal.aborted) return false;
       if (playback) this.values.set(values);
       this.reading.set(result);
-      const step = this.activeLab()?.comparison;
-      if (step && values['time'] === this.sweep().end) {
-        this.sramBenchmarks.update(results => ({ ...results, [step]: { q: result.metrics['q'], qb: result.metrics['qb'] } }));
+      const step = this.activeLab();
+      if (step?.comparison && values['time'] === this.sweep().end) {
+        this.sramBenchmarks.update(results => ({ ...results, [step.comparison!]: { q: result.metrics['q'], qb: result.metrics['qb'] } }));
+      }
+      if (step?.reading && (step.fixed || values[this.sweep().parameter.key] === this.sweep().end)) {
+        this.guideResults.update(results => ({ ...results, [step.reading!]: observeLab(step, result, values) }));
       }
       return true;
     } catch (error) {

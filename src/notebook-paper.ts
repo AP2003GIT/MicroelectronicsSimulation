@@ -8,6 +8,7 @@ export const TEXT_FONT = '21px "Segoe UI", system-ui, sans-serif';
 export const LINE_HEIGHT = 30;
 export const TEXT_PAD = 8;
 export const MAX_TEXT_LENGTH = 6000;
+export const MAX_CAPTION_LENGTH = 220;
 
 export interface Point {
   x: number;
@@ -29,6 +30,7 @@ export interface TextItem extends PositionedItem {
 export interface ImageItem extends PositionedItem {
   kind: 'image';
   source: string;
+  caption?: string;
   snapshot?: { title: string; state: ExperimentState };
 }
 
@@ -83,7 +85,8 @@ export function decodePaper(payload: unknown, id: string): Paper {
         if (typeof item.text === 'string' && item.text.length <= MAX_TEXT_LENGTH && color(item.color)) continue;
         break;
       case 'image':
-        if (typeof item.source === 'string' && /^data:image\/(?:png|webp|jpeg);base64,[a-z0-9+/]+=*$/i.test(item.source)) continue;
+        if (typeof item.source === 'string' && /^data:image\/(?:png|webp|jpeg);base64,[a-z0-9+/]+=*$/i.test(item.source) &&
+            (item.caption === undefined || (typeof item.caption === 'string' && item.caption.length <= MAX_CAPTION_LENGTH))) continue;
         break;
       case 'link': {
         const url = webLink(item.url);

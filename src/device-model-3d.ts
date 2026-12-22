@@ -4,7 +4,7 @@ import {
   inject, input, signal, viewChild,
 } from '@angular/core';
 import {
-  Color, DirectionalLight, GridHelper, HemisphereLight, PerspectiveCamera, Scene, Spherical, WebGLRenderer, type Group,
+  Color, DirectionalLight, GridHelper, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Spherical, Vector2, WebGLRenderer, type Group,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createDeviceMesh } from './device-meshes';
@@ -15,6 +15,7 @@ import { animatedCircuitValues, createAnimatedCircuitMesh } from './experiment-m
 import { appliedCircuitValues, createAppliedMesh } from './applied-meshes';
 import { createQuantumMesh } from './quantum-meshes';
 import type { Result, Samples } from './models';
+import { ModelInspection } from './model-inspector';
 
 const playbackOnly = new Set<SceneKind>(['mems', 'sram', 'common-source', 'drude', 'strain-bridge']);
 
@@ -39,7 +40,8 @@ const playbackOnly = new Set<SceneKind>(['mems', 'sram', 'common-source', 'drude
     }
     <div class="model-surface" #surface>
       <canvas #canvas [attr.aria-label]="description() + (quantum() ? '. ' + ((density() ? 'Probability density' : 'Complex wavefunction') | tr) : '')" role="img"
-        (capturemodel)="capture($event)"></canvas>
+        (capturemodel)="capture($event)" (pointerdown)="startPick($event)" (pointerup)="pickPart($event)"
+        (pointercancel)="pickStart = undefined"></canvas>
       @if (unavailable()) {
         <p class="model-placeholder" role="status">{{ '3D rendering is unavailable.' | tr }} {{ 'Select the 2D view.' | tr }}</p>
       }
@@ -93,6 +95,10 @@ export class DeviceModel3d {
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly scene = new Scene();
+  private readonly inspection = inject(ModelInspection);
+  private readonly ray = new Raycaster();
+  private readonly pointer = new Vector2();
+  protected pickStart?: { x: number; y: number; id: number; dragged: boolean };
   private readonly camera = new PerspectiveCamera(36, 1, 0.1, 80);
   private readonly grid = new GridHelper(18, 30, 0x593971, 0x30203e);
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -108,6 +114,27 @@ export class DeviceModel3d {
   private phase = 0;
   private observer?: ResizeObserver;
   private drawable = false;
+
+  protected startPick(event: PointerEvent) {
+    if (!event.isPrimary) {
+      if (this.pickStart) this.pickStart.dragged = true;
+      return;
+    }
+    if (event.button === 0) this.pickStart = { x: event.clientX, y: event.clientY, id: event.pointerId, dragged: false };
+  }
+
+  protected pickPart(event: PointerEvent) {
+    const start = this.pickStart;
+    if (!start || start.id !== event.pointerId) return;
+    this.pickStart = undefined;
+    if (!this.mesh || start.dragged || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+    const bounds = this.canvas().nativeElement.getBoundingClientRect();
+    this.pointer.set(2 * (event.clientX - bounds.left) / bounds.width - 1, 1 - 2 * (event.clientY - bounds.top) / bounds.height);
+    this.ray.setFromCamera(this.pointer, this.camera);
+    const hit = this.ray.intersectObject(this.mesh.group, true).find(item => item.object.visible);
+    const part = hit?.object.userData['part'];
+    if (typeof part === 'string') this.inspection.select(this.kind(), part);
+  }
   private frame = 0;
   private lastFrame = 0;
   private target: number[] = [];

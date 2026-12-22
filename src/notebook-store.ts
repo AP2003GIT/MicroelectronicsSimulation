@@ -156,12 +156,21 @@ export class NotebookStore {
     }
   }
 
-  private async load(id: string) {
+  async reportPaper(id: string) {
+    const active = this.active();
+    return active?.id === id ? active : (await this.readPaper(id)).paper;
+  }
+
+  private async readPaper(id: string) {
     const response = await fetch(endpoint + '/' + id);
     if (!response.ok) throw new Error(await this.failure(response, 'NanoLab could not open this paper.'));
     const revision = response.headers.get('ETag');
     if (!revision) throw new Error('The saved paper version could not be read.');
-    const paper = decodePaper(await response.json(), id);
+    return { paper: decodePaper(await response.json(), id), revision };
+  }
+
+  private async load(id: string) {
+    const { paper, revision } = await this.readPaper(id);
     this.start(paper, revision);
     this.saved.set(paper);
   }

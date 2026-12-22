@@ -68,6 +68,25 @@
 .guided-steps { display: grid; gap: 10px; margin-block-end: 0; padding-inline-start: 25px; }
 .guided-steps p { margin-block: 4px; }
 .lab-result { font-variant-numeric: tabular-nums; }
+.guide-observation { display: grid; gap: 6px; margin-block: 16px 0; color: var(--muted); }
+.guide-observation strong { color: var(--text); }
+.guide-observation textarea, .capture-entry textarea {
+  display: block; width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; padding: 8px;
+  font: inherit; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); background: var(--plot);
+}
+.measurement-import { margin-block: 0 10px; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--type-xs); }
+.measurement-import summary { overflow-wrap: anywhere; cursor: pointer; font-weight: 600; }
+.measurement-body { display: grid; gap: 8px; margin-block-start: 8px; }
+.measurement-body input[type="file"] { display: block; max-width: 100%; margin-block-start: 4px; color: var(--muted); }
+.measurement-body label { min-width: 0; }
+.measurement-body select { max-width: 100%; }
+.measurement-body > button { justify-self: start; }
+.measurement-body p { margin: 0; color: var(--muted); }
+.model-inspector { display: grid; gap: 8px; margin-block-start: 8px; padding: 10px 12px; font-size: var(--type-sm); }
+.model-inspector .view-group { width: fit-content; max-width: 100%; }
+.model-inspector p { margin: 0; color: var(--muted); }
+.model-inspector strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.model-part-detail { display: grid; gap: 6px; }
 
 .workbench .plot, .workbench .workbench-model :is(.circuit-panel, .cross-section, .quantum-panel, .cloud-panel) { padding: 12px; }
 .workbench :is(.panel-header h2, .guide-overview h2) { font-size: var(--type-base); text-wrap: wrap; }
@@ -107,6 +126,23 @@
 .workbench .notes-body { overflow-wrap: anywhere; }
 .workbench-extras { display: grid; margin-block-start: 12px; gap: 8px; }
 .workbench-extras .experiment-library, .workbench-extras .parameter-sweep { margin: 0; }
+.workbench-extras > nano-parameter-grid { grid-column: 1 / -1; min-width: 0; }
+.grid-controls { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.grid-controls fieldset {
+  display: flex; flex: 1 1 290px; min-width: 0; align-items: end; flex-wrap: wrap; gap: 8px;
+  margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius);
+}
+.grid-controls fieldset label { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: var(--type-xs); }
+.grid-controls fieldset input { width: 6.5rem; max-width: 100%; }
+.grid-controls .sweep-controls { flex: 1 0 100%; }
+.grid-controls small { flex: 1 0 100%; color: var(--muted); }
+.grid-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; margin-block: 12px 0; font-size: var(--type-sm); }
+.grid-legend i { width: min(130px, 22vw); height: 10px; border-radius: 2px; background: linear-gradient(90deg, hsl(267 49% 25%), hsl(267 49% 81%)); }
+.grid-results caption { padding: 7px; text-align: start; color: var(--muted); }
+.grid-results th { white-space: nowrap; }
+.grid-results td { padding: 2px; text-align: center; }
+.grid-results td button { width: 100%; min-width: 48px; font: inherit; border: 1px solid transparent; border-radius: 4px; padding: 4px; }
+.grid-results td button:hover { border-color: currentColor; }
 .workbench-extras .experiment-library:not([open]) { border-color: var(--border); background: var(--surface); }
 .workbench-extras .experiment-library:not([open]) > summary { width: auto; padding: 12px 16px; color: var(--text); }
 

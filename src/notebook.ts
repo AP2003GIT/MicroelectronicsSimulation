@@ -4,7 +4,7 @@ import {
 } from '@angular/core';
 import type { ExperimentState, PlotSnapshot } from './experiment-state';
 import {
-  LINE_HEIGHT, MAX_TEXT_LENGTH, PAPER_HEIGHT, PAPER_WIDTH, TEXT_PAD, paintInk, renderPaper, textLines, webLink,
+  LINE_HEIGHT, MAX_CAPTION_LENGTH, MAX_TEXT_LENGTH, PAPER_HEIGHT, PAPER_WIDTH, TEXT_PAD, paintInk, renderPaper, textLines, webLink,
   type ImageItem, type PaperItem, type Point, type Stroke, type TextItem,
 } from './notebook-paper';
 import { NotebookStore } from './notebook-store';
@@ -62,6 +62,15 @@ export class Notebook {
   protected readonly dragPreview = signal<{ id: string; point: Point } | undefined>(undefined);
   protected readonly notice = signal('');
   protected readonly exporting = signal(false);
+  protected readonly reportOpen = signal(false);
+  protected readonly reportSelection = signal<ReadonlySet<string>>(new Set());
+  protected readonly reportMessage = signal('');
+  protected readonly captionLimit = MAX_CAPTION_LENGTH;
+  protected readonly reportPapers = computed(() => {
+    const active = this.store.active();
+    const saved = this.store.papers();
+    return active ? [active, ...saved.filter(entry => entry.id !== active.id)] : saved;
+  });
   protected readonly selectedItem = computed(() => this.store.active()?.items.find(item => item.id === this.selected()));
   protected readonly canAddSnapshot = computed(() => {
     const snapshot = this.pendingSnapshot();
@@ -200,7 +209,8 @@ export class Notebook {
 
   protected paste(event: ClipboardEvent) {
     const clipboard = event.clipboardData;
-    if (!clipboard || !this.store.active() || this.store.busy() || event.target instanceof HTMLInputElement) return;
+    if (!clipboard || !this.store.active() || this.store.busy() ||
+        event.target instanceof HTMLInputElement || (event.target as HTMLElement | null)?.closest('.capture-entry')) return;
     const image = Array.from(clipboard.files).find(file => file.type.startsWith('image/'))
       ?? Array.from(clipboard.items).find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile();
     if (image) {
@@ -352,6 +362,41 @@ export class Notebook {
     if (!this.selectedItem()) this.selected.set(undefined);
   }
 
+  protected editCaption(item: ImageItem, value: string) {
+    this.updateItem({ ...item, caption: value.slice(0, MAX_CAPTION_LENGTH) }, 'caption:' + item.id);
+  }
+
+  protected openReport() {
+    const active = this.store.active();
+    this.reportSelection.set(new Set(active ? [active.id] : []));
+    this.reportMessage.set('');
+    this.reportOpen.set(true);
+  }
+
+  protected selectReportPaper(id: string, checked: boolean) {
+    const selection = new Set(this.reportSelection());
+    if (checked) selection.add(id);
+    else selection.delete(id);
+    this.reportSelection.set(selection);
+  }
+
+  protected async downloadReport() {
+    const ids = this.reportPapers().filter(paper => this.reportSelection().has(paper.id)).map(paper => paper.id);
+    if (!ids.length || this.exporting()) return;
+    this.exporting.set(true);
+    this.reportMessage.set('');
+    try {
+      const { createLabReport } = await import('./notebook-report');
+      const pdf = await createLabReport(ids, id => this.store.reportPaper(id), label => this.i18n.t(label));
+      this.downloadFile(pdf, 'NanoLab lab report.pdf');
+      this.reportOpen.set(false);
+    } catch {
+      this.reportMessage.set('NanoLab could not export this lab report.');
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
   protected async download() {
     const paper = this.store.active();
     if (!paper || this.exporting()) return;
@@ -361,17 +406,21 @@ export class Notebook {
       const canvas = await renderPaper(paper);
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = (paper.title.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, '-') || 'NanoLab paper') + '.png';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.downloadFile(blob, (paper.title.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, '-') || 'NanoLab paper') + '.png');
     } catch {
       this.notice.set('NanoLab could not export this paper.');
     } finally {
       this.exporting.set(false);
     }
+  }
+
+  private downloadFile(blob: Blob, name: string) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   private addText(position: Point, text: string) {

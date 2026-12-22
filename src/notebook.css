@@ -79,3 +79,10 @@
   gap: 8px;
   padding: 0 12px 8px;
 }
+.report-picker { display: grid; gap: 10px; margin-block-end: 12px; padding: 14px; }
+.report-picker h2, .report-picker p { margin: 0; }
+.report-picker fieldset { display: grid; gap: 6px; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.report-picker label { overflow-wrap: anywhere; }
+.capture-entry { display: grid; justify-items: start; gap: 6px; flex: 1 1 245px; min-width: 0; }
+.capture-entry label { width: 100%; color: var(--muted); font-size: var(--type-xs); }
+.capture-entry textarea { margin-block-start: 4px; }

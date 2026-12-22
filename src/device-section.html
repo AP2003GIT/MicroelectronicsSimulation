@@ -33,8 +33,8 @@
         <div class="junction-wafer" aria-hidden="true">
           <div class="junction-material junction-p"></div>
           <div class="junction-material junction-n"></div>
-          <div class="junction-depleted depleted-p" [style.width.%]="pn.pWidth"></div>
-          <div class="junction-depleted depleted-n" [style.width.%]="pn.nWidth"></div>
+          <div class="junction-depleted depleted-p" data-part="depletion" (click)="inspection.select('pn', 'depletion')" [style.width.%]="pn.pWidth"></div>
+          <div class="junction-depleted depleted-n" data-part="depletion" (click)="inspection.select('pn', 'depletion')" [style.width.%]="pn.nWidth"></div>
           <div class="junction-interface"></div>
         </div>
         <div class="junction-scale" aria-hidden="true">
@@ -61,10 +61,10 @@
             <span class="mos-terminal">{{ 'Source' | tr }}</span><span class="mos-gate">{{ 'Gate' | tr }}</span><span class="mos-terminal">{{ 'Drain' | tr }}</span>
           </div>
           <div class="mos-silicon">
-            <span class="mos-oxide"></span>
+            <span class="mos-oxide" data-part="oxide" (click)="inspection.select('mosfet', 'oxide')"></span>
             <span class="mos-doped mos-source">n⁺</span>
             <span class="mos-doped mos-drain">n⁺</span>
-            <span class="mos-channel" [style.clip-path]="mos.profile"></span>
+            <span class="mos-channel" data-part="channel" (click)="inspection.select('mosfet', 'channel')" [style.clip-path]="mos.profile"></span>
             <span class="mos-body-label">{{ 'p-type body' | tr }}</span>
           </div>
         </div>
@@ -88,7 +88,7 @@
         <div class="device-stage" role="img" [attr.aria-label]="description()">
           <div class="cap-stack" aria-hidden="true">
             <div class="cap-gate">{{ 'Gate' | tr }}</div>
-            <div class="cap-oxide" [style.height.px]="4 + cap.oxideNm * 0.45"></div>
+            <div class="cap-oxide" data-part="oxide" (click)="inspection.select('moscap', 'oxide')" [style.height.px]="4 + cap.oxideNm * 0.45"></div>
             <div class="cap-body">
               <span class="cap-depletion" [style.height.%]="cap.depth"></span>
               @if (cap.state === 'Accumulation' || cap.state === 'Inversion') {

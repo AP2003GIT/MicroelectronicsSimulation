@@ -1,8 +1,32 @@
 <section class="workspace notebook-workspace" aria-labelledby="notebook-heading" (paste)="paste($event)" (keydown)="shortcut($event)">
   <header class="notebook-heading">
     <h1 id="notebook-heading">{{ 'Notebook' | tr }}</h1>
-    <button type="button" class="csv-button new-paper" [disabled]="store.busy()" (click)="newPaper()">{{ 'New paper' | tr }}</button>
+    <div class="paper-actions">
+      <button type="button" class="csv-button" [disabled]="store.busy() || !reportPapers().length || exporting()"
+        (click)="openReport()">{{ 'Lab report' | tr }}</button>
+      <button type="button" class="csv-button new-paper" [disabled]="store.busy()" (click)="newPaper()">{{ 'New paper' | tr }}</button>
+    </div>
   </header>
+
+  @if (reportOpen()) {
+    <section class="panel report-picker" aria-labelledby="report-heading">
+      <h2 id="report-heading">{{ 'Export lab report' | tr }}</h2>
+      <fieldset [disabled]="exporting()">
+        <legend>{{ 'Select papers to include' | tr }}</legend>
+        @for (entry of reportPapers(); track entry.id) {
+          <label><input type="checkbox" [checked]="reportSelection().has(entry.id)"
+            (change)="selectReportPaper(entry.id, $any($event.target).checked)"> {{ entry.title }}</label>
+        }
+      </fieldset>
+      <div class="paper-actions">
+        <button type="button" class="csv-button" [disabled]="exporting() || !reportSelection().size" (click)="downloadReport()">
+          {{ (exporting() ? 'Building report…' : 'Download PDF') | tr }}
+        </button>
+        <button type="button" class="quiet-button" [disabled]="exporting()" (click)="reportOpen.set(false)">{{ 'Cancel' | tr }}</button>
+      </div>
+      @if (reportMessage()) { <p role="alert">{{ reportMessage() | tr }}</p> }
+    </section>
+  }
 
   @if (pendingSnapshot(); as snapshot) {
     <section class="panel snapshot-picker">
@@ -83,8 +107,14 @@
             <div class="paper-snapshots">
               @for (item of paper.items; track item.id) {
                 @if (item.kind === 'image' && item.snapshot; as snapshot) {
-                  <button type="button" class="csv-button" [disabled]="store.busy() || restoring()"
-                    (click)="reopen.emit(snapshot.state)">{{ 'Reopen experiment' | tr }} · {{ snapshot.title }}</button>
+                  <div class="capture-entry">
+                    <button type="button" class="csv-button" [disabled]="store.busy() || restoring()"
+                      (click)="reopen.emit(snapshot.state)">{{ 'Reopen experiment' | tr }} · {{ snapshot.title }}</button>
+                    <label>{{ 'Report caption' | tr }}
+                      <textarea #caption rows="2" [maxLength]="captionLimit" [value]="item.caption ?? ''" [disabled]="store.busy()"
+                        (input)="editCaption(item, caption.value)" (blur)="store.endEdit()"></textarea>
+                    </label>
+                  </div>
                 }
               }
             </div>
