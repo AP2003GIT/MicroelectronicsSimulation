@@ -159,8 +159,7 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
 .quiet-button:hover { background: var(--selected); }
 .sliders { display: grid; gap: 16px; padding-top: 8px; }
 .parameter-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; font-size: var(--type-sm); font-weight: 620; }
-.parameter output { color: var(--accent); font-variant-numeric: tabular-nums; font-size: var(--type-sm); white-space: nowrap; }
-.parameter input {
+.parameter input[type="range"] {
   display: block;
   appearance: none;
   width: 100%;
@@ -171,10 +170,10 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
   background: transparent;
   cursor: pointer;
 }
-.parameter input::-webkit-slider-runnable-track { height: 6px; border-radius: var(--radius); background: #634a81; }
-.parameter input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent); }
-.parameter input::-moz-range-track { height: 6px; border-radius: var(--radius); background: #634a81; }
-.parameter input::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent); }
+.parameter input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: var(--radius); background: #634a81; }
+.parameter input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent); }
+.parameter input[type="range"]::-moz-range-track { height: 6px; border-radius: var(--radius); background: #634a81; }
+.parameter input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent); }
 .range-labels { display: flex; justify-content: space-between; gap: 4px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: var(--type-xs); margin-top: -8px; }
 .presets { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .presets h3 { font-size: var(--type-sm); font-weight: 650; margin-bottom: 8px; }
@@ -286,7 +285,7 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
 }
 
 @media (forced-colors: active) {
-  .parameter input { appearance: auto; }
+  .parameter input[type="range"] { appearance: auto; }
 }
 .experiment-library, .parameter-sweep { margin-block: 12px; }
 .experiment-library:not([open]) { border-color: transparent; background: transparent; margin-top: 0; }

@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DeviceSection } from './device-section';
 import { CircuitView } from './circuit-view';
@@ -9,12 +9,15 @@ import { I18n, languages, TrPipe } from './i18n';
 import { DiffusionView } from './diffusion-view';
 import { appVersion, decodeExperiment, type CursorPositions, type ExperimentState, type PlotSnapshot } from './experiment-state';
 import { Notebook } from './notebook';
+import { ParameterEntry, sliderStep } from './parameter-entry';
 import { ParameterSweep } from './parameter-sweep';
 import modelChecks from './model-checks.json';
 import { SavedExperiments } from './saved-experiments';
 import { QuantumView } from './quantum-view';
 import { LabChart, type Band, type Marker } from './plot';
 import { defaults, formatNumber, models, type ModelId, type Parameter, type Result } from './models';
+import { captureModel } from './workbench-capture';
+import { readWorkbench, recentLimit, splitMax, splitMin, workbenchViews, type RecentExperiment, type WorkbenchView } from './workbench-session';
 
 const superscripts: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
 const searchText = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
@@ -24,11 +27,17 @@ interface PinnedRun {
   result: Result;
 }
 
-type WorkbenchView = 'model' | 'plot' | 'split' | 'guide';
+type SramStep = 'weak' | 'strong';
+interface LabStep {
+  label: string;
+  prompt: string;
+  values: Record<string, number>;
+  comparison?: SramStep;
+}
 
 @Component({
   selector: 'nano-lab',
-  imports: [NgTemplateOutlet, LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, SavedExperiments, ParameterSweep, TrPipe],
+  imports: [NgTemplateOutlet, LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, SavedExperiments, ParameterEntry, ParameterSweep, TrPipe],
   templateUrl: './lab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -54,15 +63,22 @@ class NanoLab {
   readonly compactWorkbench = signal(false);
   readonly splitAvailable = signal(false);
   readonly requestedView = signal<WorkbenchView | null>(null);
+  readonly modelThreeD = signal(false);
+  readonly splitBalance = signal(50);
+  readonly splitMin = splitMin;
+  readonly splitMax = splitMax;
+  readonly sliderStep = sliderStep;
+  private readonly resizePointer = signal<number | null>(null);
+  private readonly sessionReady = signal(false);
+  private readonly recent = signal<RecentExperiment[]>([]);
+  readonly recentExperiments = computed(() => this.experimentQuery().trim() ? []
+    : this.recent().map(run => models.find(model => model.id === run.modelId)!));
   readonly workbenchView = computed<WorkbenchView>(() => {
     const requested = this.requestedView();
     if (requested && (requested !== 'split' || this.splitAvailable())) return requested;
     return this.splitAvailable() ? 'split' : 'model';
   });
-  readonly workbenchViews: readonly { value: WorkbenchView; label: string }[] = [
-    { value: 'model', label: 'Model' }, { value: 'plot', label: 'Plot' },
-    { value: 'split', label: 'Split view' }, { value: 'guide', label: 'Guide' },
-  ];
+  readonly workbenchViews = workbenchViews;
   readonly values = signal(defaults(models[0]));
   readonly viewId = signal(models[0].views[0].id);
   readonly reading = signal<Result | null>(null);
@@ -72,8 +88,23 @@ class NanoLab {
   readonly restoring = signal(false);
   readonly experimentMessage = signal('');
   readonly pendingSnapshot = signal<PlotSnapshot | null>(null);
+  readonly activeLab = signal<LabStep | null>(null);
+  readonly prediction = signal<'holds' | 'flips' | null>(null);
+  readonly sramBenchmarks = signal<Partial<Record<SramStep, { q: number; qb: number }>>>({});
+  readonly guidedSteps = computed<LabStep[]>(() => {
+    const model = this.model();
+    const presets = model.presets;
+    if (model.id !== 'sram') return presets.map(preset => ({ ...preset, prompt: '' }));
+    return [
+      { ...presets.find(preset => preset.label === 'Weak write')!, comparison: 'weak',
+        prompt: 'Watch Q and its complement. At 12 ns, is Q still higher?' },
+      { ...presets.find(preset => preset.label === 'Write a zero')!, comparison: 'strong',
+        prompt: 'Keep the starting bit and supply the same. Watch whether stronger access pulls Q below its complement.' },
+    ];
+  });
   readonly restoredPositions = signal<CursorPositions | undefined>(undefined);
   private readonly chart = viewChild<LabChart>('experimentChart');
+  private readonly modelPane = viewChild<ElementRef<HTMLElement>>('modelPane');
   private readonly sidebarCatalog = viewChild<ElementRef<HTMLElement>>('sidebarCatalog');
   private readonly parameterDrawer = viewChild<ElementRef<HTMLDialogElement>>('parameterDrawer');
   readonly currentExperiment = computed<ExperimentState | null>(() => {
@@ -184,13 +215,13 @@ class NanoLab {
   private playbackId = 0;
 
   constructor() {
-    this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.closeNotebook());
     const destroy = inject(DestroyRef);
     const compact = window.matchMedia('(max-width: 760px)');
     const split = window.matchMedia('(min-width: 1080px)');
     const resizeWorkbench = () => {
       this.compactWorkbench.set(compact.matches);
       this.splitAvailable.set(split.matches);
+      if (!split.matches) this.resizePointer.set(null);
     };
     resizeWorkbench();
     compact.addEventListener('change', resizeWorkbench);
@@ -213,7 +244,29 @@ class NanoLab {
         else if (item.top < pane.top) catalog.scrollTop -= pane.top - item.top;
       },
     });
-    this.schedule(0);
+    effect(() => {
+      if (!this.sessionReady() || this.playing() || this.resizePointer() !== null) return;
+      const modelId = this.model().id;
+      const entry: RecentExperiment = { modelId, values: this.values(), plotId: this.viewId(),
+        view: this.requestedView(), threeD: this.modelThreeD() };
+      const recent = [entry, ...untracked(this.recent).filter(item => item.modelId !== modelId)].slice(0, recentLimit);
+      this.recent.set(recent);
+      this.i18n.saveWorkbench(JSON.stringify({ version: 1, recent, balance: this.splitBalance() }));
+    });
+    this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.closeNotebook(), data => {
+      if (this.sessionReady()) return;
+      const { recent, balance } = readWorkbench(data);
+      this.recent.set(recent);
+      this.splitBalance.set(balance);
+      if (recent[0]) {
+        this.reading.set(null);
+        this.loadWorkbenchModel(models.find(model => model.id === recent[0].modelId)!, recent[0]);
+      }
+      this.sessionReady.set(true);
+      this.schedule(0);
+    });
+    // The current browser build can also be served by an older desktop host.
+    if (!this.sessionReady()) this.schedule(0);
   }
 
   select(id: ModelId) {
@@ -221,14 +274,20 @@ class NanoLab {
     if (id === this.model().id) return;
     const next = models.find(model => model.id === id)!;
     this.saved.set(this.model().id, this.values());
-    this.model.set(next);
-    this.requestedView.set(null);
-    this.values.set(this.saved.get(id) ?? defaults(next));
+    this.loadWorkbenchModel(next, this.recent().find(entry => entry.modelId === id));
+    this.activeLab.set(null);
     this.restoredPositions.set(undefined);
-    this.viewId.set(next.views[0].id);
     this.reading.set(null);
     this.schedule(0);
     window.scrollTo(0, 0);
+  }
+
+  private loadWorkbenchModel(next: typeof models[number], recent?: RecentExperiment) {
+    this.model.set(next);
+    this.requestedView.set(recent?.view ?? null);
+    this.modelThreeD.set(recent?.threeD ?? !['pn', 'mosfet', 'moscap'].includes(next.id));
+    this.values.set(this.saved.get(next.id) ?? recent?.values ?? defaults(next));
+    this.viewId.set(recent?.plotId ?? next.views[0].id);
   }
 
   openNotebook() {
@@ -236,6 +295,7 @@ class NanoLab {
     this.closeParameters();
     this.restoredPositions.set(this.chart()?.cursorPositions());
     this.pause();
+    this.resizePointer.set(null);
     this.notebookVisited.set(true);
     this.notebookOpen.set(true);
     window.scrollTo(0, 0);
@@ -256,14 +316,25 @@ class NanoLab {
   }
 
   reset() {
+    this.activeLab.set(null);
     this.values.set(defaults(this.model()));
     this.selectPlot(this.model().views[0].id);
     this.schedule(0);
   }
 
   applyPreset(values: Record<string, number>) {
+    this.activeLab.set(null);
     this.values.set({ ...defaults(this.model()), ...values });
     this.schedule(0);
+  }
+
+  startLab(step: LabStep) {
+    const { parameter } = this.sweep();
+    this.applyPreset({ ...step.values, [parameter.key]: parameter.min });
+    this.activeLab.set(step);
+    this.selectPlot(this.model().views[0].id);
+    this.requestedView.set(this.splitAvailable() ? 'split' : 'plot');
+    window.scrollTo(0, 0);
   }
 
   loadReferenceCheck() {
@@ -272,10 +343,45 @@ class NanoLab {
     window.scrollTo(0, 0);
   }
 
-  adjust(key: string, event: Event) {
-    const value = (event.target as HTMLInputElement).valueAsNumber;
+  adjust(parameter: Parameter, event: Event) {
+    const raw = (event.target as HTMLInputElement).valueAsNumber;
+    const ticks = Math.round((raw - parameter.min) / parameter.step);
+    this.setParameter(parameter.key, Math.min(parameter.max, Number((parameter.min + ticks * parameter.step).toFixed(10))));
+  }
+
+  setParameter(key: string, value: number) {
+    if (key !== this.sweep().parameter.key) this.activeLab.set(null);
     this.values.update(current => ({ ...current, [key]: value }));
     this.schedule(32, true);
+  }
+
+  startSplitResize(event: PointerEvent, panes: HTMLElement) {
+    if (event.button !== 0 || !event.isPrimary) return;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    this.resizePointer.set(event.pointerId);
+    this.resizeSplit(event, panes);
+  }
+
+  resizeSplit(event: PointerEvent, panes: HTMLElement) {
+    if (this.resizePointer() !== event.pointerId) return;
+    const bounds = panes.getBoundingClientRect();
+    this.setSplit(100 * (event.clientX - bounds.left - 13) / (bounds.width - 26));
+  }
+
+  endSplitResize(event: PointerEvent) {
+    if (this.resizePointer() === event.pointerId) this.resizePointer.set(null);
+  }
+
+  splitKey(event: KeyboardEvent) {
+    const position = this.splitBalance();
+    const values: Record<string, number> = { ArrowLeft: position - 2, ArrowRight: position + 2, Home: splitMin, End: splitMax };
+    if (!Object.hasOwn(values, event.key)) return;
+    event.preventDefault();
+    this.setSplit(values[event.key]);
+  }
+
+  private setSplit(value: number) {
+    this.splitBalance.set(Math.round(Math.min(splitMax, Math.max(splitMin, value))));
   }
 
   retry() {
@@ -287,19 +393,27 @@ class NanoLab {
     this.viewId.set(id);
   }
 
-  sendToNotebook() {
+  sendToNotebook(includeModel = false) {
     const chart = this.chart();
     const state = this.currentExperiment();
     if (!chart || !state) return;
+    const pane = this.modelPane()?.nativeElement;
+    const model = includeModel && pane ? captureModel(pane) : undefined;
+    if (includeModel && !model) {
+      this.experimentMessage.set('Switch to an available model view to capture the workbench.');
+      return;
+    }
+    this.experimentMessage.set('');
     const title = this.i18n.t(this.model().title);
     const settings = this.model().parameters.map(parameter => {
       const current = this.parameterText(parameter, state.values[parameter.key]);
       const baseline = state.baseline && this.parameterText(parameter, state.baseline[parameter.key]);
       return this.i18n.t(parameter.name) + ' · ' + current + (baseline ? '  |  ' + this.i18n.t('Pinned') + ' ' + baseline : '');
     });
-    const snapshot = chart.snapshot(title, settings);
+    const snapshot = chart.snapshot(title, settings, model);
     this.pendingSnapshot.set({
-      title, state, source: snapshot.toDataURL('image/png'), width: snapshot.width, height: snapshot.height,
+      title, state, kind: model ? 'workbench' : undefined,
+      source: snapshot.toDataURL('image/png'), width: snapshot.width, height: snapshot.height,
     });
     this.openNotebook();
   }
@@ -323,7 +437,9 @@ class NanoLab {
       this.request?.abort();
       clearTimeout(this.timer);
       this.timer = undefined;
-      this.model.set(models.find(model => model.id === state.modelId)!);
+      const target = models.find(model => model.id === state.modelId)!;
+      this.activeLab.set(null);
+      if (previous.id !== target.id) this.loadWorkbenchModel(target, this.recent().find(entry => entry.modelId === state.modelId));
       this.requestedView.set(this.splitAvailable() ? 'split' : 'plot');
       this.selectPlot(state.plotId);
       this.values.set(state.values);
@@ -439,6 +555,10 @@ class NanoLab {
       if (controller.signal.aborted) return false;
       if (playback) this.values.set(values);
       this.reading.set(result);
+      const step = this.activeLab()?.comparison;
+      if (step && values['time'] === this.sweep().end) {
+        this.sramBenchmarks.update(results => ({ ...results, [step]: { q: result.metrics['q'], qb: result.metrics['qb'] } }));
+      }
       return true;
     } catch (error) {
       if (controller.signal.aborted || this.timer !== undefined) return false;

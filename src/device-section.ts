@@ -1,5 +1,5 @@
 import { I18n, TrPipe } from './i18n';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core';
 import { inversionProfile, type DeviceKind } from './device-geometry';
 import { DeviceModel3d } from './device-model-3d';
 import { formatNumber, type Result } from './models';
@@ -17,13 +17,10 @@ export class DeviceSection {
   readonly result = input<Result | null>(null);
   readonly error = input('');
   readonly format = formatNumber;
-  private readonly deviceView3d = signal(false);
-  private readonly bjtView3d = signal(true);
-  readonly show3d = computed(() => this.kind() === 'bjt' ? this.bjtView3d() : this.deviceView3d());
+  readonly show3d = model(false);
 
   selectView(show3d: boolean) {
-    if (this.kind() === 'bjt') this.bjtView3d.set(show3d);
-    else this.deviceView3d.set(show3d);
+    this.show3d.set(show3d);
   }
 
   readonly junction = computed(() => {

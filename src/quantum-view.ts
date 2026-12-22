@@ -1,5 +1,5 @@
 import { I18n, TrPipe } from './i18n';
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core';
 import type { QuantumKind } from './device-geometry';
 import { formatNumber, type Result } from './models';
 import { SceneViews } from './scene-views';
@@ -17,7 +17,7 @@ import { SceneViews } from './scene-views';
         }
       </header>
       @if (result(); as data) {
-        <nano-scene-views [kind]="kind()" [result]="data" [description]="description()"></nano-scene-views>
+        <nano-scene-views [kind]="kind()" [result]="data" [description]="description()" [(threeD)]="threeD"></nano-scene-views>
         <div class="quantum-key">
           <span><i aria-hidden="true"></i> {{ feature() | tr }} <strong>{{ region(data.metrics['regionWidth']) }}</strong></span>
           <span>{{ 'Horizontal axis: position x' | tr }}</span>
@@ -45,6 +45,7 @@ export class QuantumView {
   readonly kind = input.required<QuantumKind>();
   readonly result = input<Result | null>(null);
   readonly error = input('');
+  readonly threeD = model(true);
   readonly format = formatNumber;
   readonly feature = computed(() => this.kind() === 'well' ? 'Well walls'
     : this.kind() === 'oscillator' ? 'Classical turning points' : 'Barrier region');

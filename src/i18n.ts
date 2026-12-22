@@ -30,6 +30,7 @@ for (const row of [interfaceMessages, modelMessages, lessonMessages, workspaceMe
 }
 
 const storageKey = 'nanolab-language';
+const workbenchKey = 'nanolab-workbench';
 
 @Injectable({ providedIn: 'root' })
 export class I18n {
@@ -38,23 +39,36 @@ export class I18n {
   readonly desktop = !!this.bridge;
   readonly locale = this.selected.asReadonly();
 
-  connect(showWorkspace: (workspace: Workspace) => void) {
+  connect(showWorkspace: (workspace: Workspace) => void, loadWorkbench: (data: string) => void) {
     if (!this.bridge) {
       try {
         this.setLocale(localStorage.getItem(storageKey));
       } catch {
         // The browser may disable local storage.
       }
+      let state = '';
+      try { state = localStorage.getItem(workbenchKey) ?? ''; } catch { /* Storage may be disabled. */ }
+      loadWorkbench(state);
       return;
     }
     this.bridge.addEventListener('message', event => {
       const message = (event as MessageEvent).data;
       if (message?.type === 'language') this.setLocale(message.value);
+      if (message?.type === 'workbench' && typeof message.value === 'string') loadWorkbench(message.value);
       if (message?.type === 'workspace' && (message.value === 'lab' || message.value === 'notebook')) {
         showWorkspace(message.value);
       }
     });
     this.bridge.postMessage('nanolab-ready');
+  }
+
+  saveWorkbench(data: string) {
+    try {
+      if (this.bridge) this.bridge.postMessage('save-workbench:' + data);
+      else localStorage.setItem(workbenchKey, data);
+    } catch {
+      // Workbench controls remain usable when settings cannot be written.
+    }
   }
 
   select(value: string) {

@@ -212,7 +212,7 @@ export class LabChart {
     return points ? { A: points[0].x, B: points[1].x } : undefined;
   }
 
-  snapshot(title: string, settings: readonly string[]): HTMLCanvasElement {
+  snapshot(title: string, settings: readonly string[], model?: HTMLCanvasElement): HTMLCanvasElement {
     const width = 1000;
     const height = 295;
     const chart = document.createElement('canvas');
@@ -225,13 +225,19 @@ export class LabChart {
     }) ?? [];
     const output = document.createElement('canvas');
     output.width = width;
-    output.height = height + 134 + (settings.length + reads.length) * 23;
+    const modelScale = model ? Math.min(956 / model.width, 350 / model.height) : 0;
+    const modelHeight = model ? Math.ceil(model.height * modelScale) + 16 : 0;
+    output.height = modelHeight + height + 134 + (settings.length + reads.length) * 23;
     const ctx = output.getContext('2d')!;
     ctx.fillStyle = '#1e162e';
     ctx.fillRect(0, 0, output.width, output.height);
     ctx.fillStyle = '#f5e9ff';
     ctx.font = 'bold 24px "Segoe UI", sans-serif';
     ctx.fillText(title, 22, 38, width - 44);
+    if (model) {
+      ctx.drawImage(model, 22, 52, model.width * modelScale, model.height * modelScale);
+      ctx.translate(0, modelHeight);
+    }
     ctx.font = '17px "Segoe UI", sans-serif';
     ctx.fillText(this.i18n.plotTitle(view), 22, 66, width - 44);
     ctx.fillText(this.i18n.t(view.y), 22, 91, width - 44);

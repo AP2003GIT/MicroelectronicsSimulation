@@ -1,5 +1,5 @@
 import { I18n, TrPipe } from './i18n';
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core';
 import { DIFFUSION_WINDOW_UM } from './device-geometry';
 import { formatNumber, type Result } from './models';
 import { SceneViews } from './scene-views';
@@ -17,7 +17,7 @@ import { SceneViews } from './scene-views';
         }
       </header>
       @if (result(); as data) {
-        <nano-scene-views kind="diffusion" [result]="data" [description]="description()"></nano-scene-views>
+        <nano-scene-views kind="diffusion" [result]="data" [description]="description()" [(threeD)]="threeD"></nano-scene-views>
         <div class="cloud-key">
           <span><i class="cloud-dot" aria-hidden="true"></i> {{ 'Excess carriers' | tr }}</span>
           <span><i class="cloud-line" aria-hidden="true"></i> {{ 'Current concentration' | tr }}</span>
@@ -47,6 +47,7 @@ export class DiffusionView {
   private readonly i18n = inject(I18n);
   readonly result = input<Result | null>(null);
   readonly error = input('');
+  readonly threeD = model(true);
   readonly format = formatNumber;
   readonly windowUm = DIFFUSION_WINDOW_UM;
   readonly description = computed(() => {

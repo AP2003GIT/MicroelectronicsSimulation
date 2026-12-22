@@ -6,7 +6,7 @@
 
   @if (pendingSnapshot(); as snapshot) {
     <section class="panel snapshot-picker">
-      <p>{{ 'Plot ready to add' | tr }} · <strong>{{ snapshot.title }}</strong></p>
+      <p>{{ (snapshot.kind === 'workbench' ? 'Workbench ready to add' : 'Plot ready to add') | tr }} · <strong>{{ snapshot.title }}</strong></p>
       <div class="paper-actions">
         @if (canAddSnapshot()) {
           <button type="button" class="csv-button" [disabled]="store.busy()" (click)="addSnapshot(false)">{{ 'Add to this paper' | tr }}</button>
@@ -39,7 +39,7 @@
         <section class="panel editor-panel" [attr.aria-label]="'Paper editor' | tr" [attr.aria-busy]="store.busy()">
           <div class="paper-heading">
             <input #titleInput type="text" class="paper-title" [attr.aria-label]="'Paper title' | tr" [placeholder]="'Untitled paper' | tr"
-              maxlength="80" [disabled]="store.busy()" [value]="paper.title" (input)="rename(titleInput.value)">
+              maxlength="80" [disabled]="store.busy()" [value]="paper.title" (input)="rename(titleInput.value)" (blur)="store.endEdit()">
             <div class="paper-actions">
               <span role="status" class="paper-status" [class.pending]="store.dirty()">{{ paperStatus() | tr }}</span>
               <button type="button" class="csv-button save-paper" [disabled]="store.busy() || store.saving() || !store.dirty() || store.conflict()"
@@ -69,6 +69,8 @@
                 (input)="size.set(strokeSize.valueAsNumber)">
             </label>
             <div class="asset-actions">
+              <button type="button" class="quiet-button undo-paper" [disabled]="!store.canUndo()" (click)="history(false)">{{ 'Undo' | tr }}</button>
+              <button type="button" class="quiet-button redo-paper" [disabled]="!store.canRedo()" (click)="history(true)">{{ 'Redo' | tr }}</button>
               <button type="button" class="csv-button paste-paper" [disabled]="store.busy()" (click)="pasteClipboard()">{{ 'Paste onto paper' | tr }}</button>
               <button type="button" class="quiet-button" [disabled]="store.busy()" (click)="imagePicker.click()">{{ 'Insert image' | tr }}</button>
               <input #imagePicker type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden
@@ -114,7 +116,7 @@
                       @if (item.kind === 'text') {
                         <textarea [attr.aria-label]="'Text on paper' | tr" [attr.data-item-id]="item.id" [attr.maxlength]="maxText" spellcheck="true"
                           [disabled]="store.busy()" [value]="item.text" [style.color]="item.color"
-                          (focus)="selectItem(item)" (input)="writeText(item, $event)"></textarea>
+                          (focus)="selectItem(item)" (input)="writeText(item, $event)" (blur)="store.endEdit()"></textarea>
                       } @else if (item.kind === 'image') {
                         <button type="button" class="paper-image" [attr.data-item-id]="item.id" [attr.aria-label]="'Select image on paper' | tr"
                           [disabled]="store.busy()" (focus)="selectItem(item)" (click)="selectItem(item)">

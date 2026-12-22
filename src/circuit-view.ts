@@ -1,5 +1,5 @@
 import { I18n, TrPipe } from './i18n';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core';
 import { isAppliedKind, type CircuitKind } from './device-geometry';
 import { appliedModels } from './applied-models';
 import { formatNumber, models, type Result } from './models';
@@ -82,7 +82,7 @@ export class CircuitView {
   readonly kind = input.required<CircuitKind>();
   readonly result = input<Result | null>(null);
   readonly error = input('');
-  protected readonly threeD = signal(true);
+  readonly threeD = model(true);
   readonly info = computed(() => {
     const kind = this.kind();
     return isAppliedKind(kind) ? appliedModels[kind].scene : sceneInfo[kind];

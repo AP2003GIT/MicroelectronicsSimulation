@@ -6,6 +6,7 @@
   </div>
   <input #sidebarSearch class="experiment-search" type="search" [attr.aria-label]="'Find an experiment' | tr" [placeholder]="'Find an experiment' | tr"
     [value]="experimentQuery()" (input)="experimentQuery.set(sidebarSearch.value)">
+  <ng-container [ngTemplateOutlet]="recentList"></ng-container>
   <nav #sidebarCatalog [attr.aria-label]="'Experiments' | tr">
     @for (group of experimentGroups(); track group.category) {
       <div class="catalog-group" role="group" [attr.aria-label]="group.category | tr">
@@ -44,6 +45,7 @@
     </div>
     <input #menuSearch class="experiment-search" type="search" [attr.aria-label]="'Find an experiment' | tr" [placeholder]="'Find an experiment' | tr"
       [value]="experimentQuery()" (input)="experimentQuery.set(menuSearch.value)">
+    <ng-container [ngTemplateOutlet]="recentList"></ng-container>
     <nav [attr.aria-label]="'Experiments' | tr">
       @for (group of experimentGroups(); track group.category) {
         <div class="catalog-group" role="group" [attr.aria-label]="group.category | tr">
@@ -60,6 +62,18 @@
     </nav>
   </div>
 </dialog>
+
+<ng-template #recentList>
+  @if (recentExperiments().length) {
+    <details class="recent-list" open>
+      <summary>{{ 'Recent experiments' | tr }}</summary>
+      @for (entry of recentExperiments(); track entry.id) {
+        <button class="recent-experiment quiet-button" type="button" [attr.aria-current]="!notebookOpen() && entry.id === model().id ? 'page' : null"
+          (click)="select(entry.id); experimentMenu.close()">{{ entry.title | tr }}</button>
+      }
+    </details>
+  }
+</ng-template>
 
 <main id="workspace">
   @if (!i18n.desktop) {
@@ -128,11 +142,14 @@
             <div class="parameter">
               <div class="parameter-title">
                 <label [for]="parameter.key">{{ parameter.name | tr }}</label>
-                <output [attr.for]="parameter.key" aria-live="off">{{ parameterText(parameter, values()[parameter.key]) }}</output>
+                <nano-parameter-entry [parameter]="parameter" [value]="values()[parameter.key]"
+                  [label]="parameterText(parameter, values()[parameter.key])"
+                  [minimum]="parameterText(parameter, parameter.min)" [maximum]="parameterText(parameter, parameter.max)"
+                  (valueChange)="setParameter(parameter.key, $event)"></nano-parameter-entry>
               </div>
-              <input type="range" [id]="parameter.key" [min]="parameter.min" [max]="parameter.max" [step]="parameter.step"
+              <input type="range" [id]="parameter.key" [min]="parameter.min" [max]="parameter.max" [step]="sliderStep(parameter, values()[parameter.key])"
                 [value]="values()[parameter.key]" [attr.aria-valuetext]="parameterText(parameter, values()[parameter.key])"
-                (input)="adjust(parameter.key, $event)">
+                (input)="adjust(parameter, $event)">
               <div class="range-labels" aria-hidden="true">
                 <span>{{ parameterText(parameter, parameter.min) }}</span><span>{{ parameterText(parameter, parameter.max) }}</span>
               </div>
@@ -159,7 +176,8 @@
     </ng-template>
 
     <div class="workbench-bench">
-      <div class="workbench-views" [class.workbench-split]="selectedView === 'split'">
+      <div class="workbench-views" #panes [class.workbench-split]="selectedView === 'split'"
+        [style.--model-track]="splitBalance() + 'fr'" [style.--plot-track]="(100 - splitBalance()) + 'fr'">
         <div class="workbench-toolbar">
           <div class="workbench-switch" role="group" [attr.aria-label]="'Simulation view' | tr">
             @for (mode of workbenchViews; track mode.value) {
@@ -169,21 +187,49 @@
               }
             }
           </div>
-          @if (compactWorkbench()) {
-            <button type="button" class="csv-button" aria-haspopup="dialog" (click)="openParameters()">{{ 'Parameters' | tr }}</button>
-          }
+          <div class="workbench-actions">
+            @if (selectedView === 'model' || selectedView === 'split') {
+              <button type="button" class="quiet-button capture-workbench" [disabled]="!currentExperiment()"
+                (click)="sendToNotebook(true)">{{ 'Capture workbench' | tr }}</button>
+            }
+            @if (compactWorkbench()) {
+              <button type="button" class="csv-button" aria-haspopup="dialog" (click)="openParameters()">{{ 'Parameters' | tr }}</button>
+            }
+          </div>
         </div>
-        <div class="workbench-model" [hidden]="selectedView === 'plot' || selectedView === 'guide'">
+        @if (activeLab(); as lab) {
+          @if (selectedView !== 'guide') {
+            <section class="panel lab-run">
+              <h2>{{ lab.label | tr }}</h2>
+              <p>{{ lab.prompt ? (lab.prompt | tr) : i18n.modelText('exercise', model().id, model().exercise) }}</p>
+              <div class="lab-actions">
+                <button type="button" class="csv-button lab-play" [disabled]="loading() || !!error()" (click)="togglePlayback()">
+                  {{ (playing() ? 'Pause' : 'Play') | tr }}
+                </button>
+                <button type="button" class="quiet-button" (click)="requestedView.set('guide')">{{ 'Back to guide' | tr }}</button>
+              </div>
+            </section>
+          }
+        }
+        <div class="workbench-model" #modelPane [hidden]="selectedView === 'plot' || selectedView === 'guide'">
           @if (sectionKind(); as device) {
-            <device-section [kind]="device" [result]="reading()" [error]="error()"></device-section>
+            <device-section [kind]="device" [result]="reading()" [error]="error()" [(show3d)]="modelThreeD"></device-section>
           } @else if (quantumKind(); as quantum) {
-            <quantum-view [kind]="quantum" [result]="reading()" [error]="error()"></quantum-view>
+            <quantum-view [kind]="quantum" [result]="reading()" [error]="error()" [(threeD)]="modelThreeD"></quantum-view>
           } @else if (model().id === 'diffusion') {
-            <diffusion-view [result]="reading()" [error]="error()"></diffusion-view>
+            <diffusion-view [result]="reading()" [error]="error()" [(threeD)]="modelThreeD"></diffusion-view>
           } @else if (circuitKind(); as circuit) {
-            <circuit-view [kind]="circuit" [result]="reading()" [error]="error()"></circuit-view>
+            <circuit-view [kind]="circuit" [result]="reading()" [error]="error()" [(threeD)]="modelThreeD"></circuit-view>
           }
         </div>
+        @if (selectedView === 'split') {
+          <div class="split-divider" role="separator" tabindex="0" aria-orientation="vertical"
+            [attr.aria-label]="'Resize model and plot' | tr" [attr.aria-valuemin]="splitMin"
+            [attr.aria-valuemax]="splitMax" [attr.aria-valuenow]="splitBalance()"
+            (pointerdown)="startSplitResize($event, panes)" (pointermove)="resizeSplit($event, panes)"
+            (pointerup)="endSplitResize($event)" (lostpointercapture)="endSplitResize($event)"
+            (keydown)="splitKey($event)" (dblclick)="splitBalance.set(50)"></div>
+        }
         <section class="plot panel" aria-labelledby="plot-heading" [attr.aria-busy]="loading()"
           [hidden]="selectedView === 'model' || selectedView === 'guide'">
           <header class="panel-header plot-heading">
@@ -305,6 +351,33 @@
             <div class="prompt panel">
               <h2>{{ 'Try an experiment' | tr }}</h2>
               <p>{{ i18n.modelText('exercise', model().id, model().exercise) }}</p>
+              @if (model().id === 'sram') {
+                <div class="lab-prediction">
+                  <p>{{ 'Predict whether a weak write will flip the stored bit.' | tr }}</p>
+                  <div class="view-group" role="group" [attr.aria-label]="'Your prediction' | tr">
+                    <button type="button" [attr.aria-pressed]="prediction() === 'holds'" (click)="prediction.set('holds')">{{ 'Bit stays at 1' | tr }}</button>
+                    <button type="button" [attr.aria-pressed]="prediction() === 'flips'" (click)="prediction.set('flips')">{{ 'Bit flips to 0' | tr }}</button>
+                  </div>
+                </div>
+                <ol class="guided-steps">
+                  @for (step of guidedSteps(); track step.label) {
+                    <li>
+                      <button type="button" class="csv-button lab-load" (click)="startLab(step)">{{ step.label | tr }}</button>
+                      <p>{{ step.prompt | tr }}</p>
+                      @if (sramBenchmarks()[step.comparison!]; as result) {
+                        <p class="lab-result">12 ns · Q {{ format(result.q) }} V · Q̅ {{ format(result.qb) }} V ·
+                          {{ (result.q < result.qb ? 'Bit flips to 0' : 'Bit stays at 1') | tr }}</p>
+                      }
+                    </li>
+                  }
+                </ol>
+              } @else {
+                <div class="lab-actions">
+                  @for (step of guidedSteps(); track step.label) {
+                    <button type="button" class="csv-button lab-load" (click)="startLab(step)">{{ step.label | tr }}</button>
+                  }
+                </div>
+              }
             </div>
             <details class="panel notes" open>
               <summary>{{ 'Model equations and assumptions' | tr }}</summary>

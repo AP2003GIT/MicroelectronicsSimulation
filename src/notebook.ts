@@ -146,7 +146,7 @@ export class Notebook {
   }
 
   protected rename(title: string) {
-    this.store.edit(paper => ({ ...paper, title }));
+    this.store.edit(paper => paper.title === title ? paper : { ...paper, title }, 'title');
   }
 
   protected chooseTool(tool: Tool) {
@@ -187,7 +187,7 @@ export class Notebook {
     field.style.height = '0';
     const height = clamp(field.scrollHeight + 2, 48, PAPER_HEIGHT - item.y);
     field.style.height = '';
-    this.updateItem({ ...item, text: field.value, height });
+    this.updateItem({ ...item, text: field.value, height }, item.id);
   }
 
   protected removeItem() {
@@ -336,9 +336,20 @@ export class Notebook {
       this.removeItem();
       return;
     }
-    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
-    event.preventDefault();
-    void this.store.save();
+    if (!(event.ctrlKey || event.metaKey)) return;
+    const key = event.key.toLowerCase();
+    if (key === 'z' || key === 'y') {
+      event.preventDefault();
+      this.history(key === 'y' || event.shiftKey);
+    } else if (key === 's') {
+      event.preventDefault();
+      void this.store.save();
+    }
+  }
+
+  protected history(redo: boolean) {
+    this.store.stepHistory(redo);
+    if (!this.selectedItem()) this.selected.set(undefined);
   }
 
   protected async download() {
@@ -446,8 +457,8 @@ export class Notebook {
     this.focusItem.set(item.id);
   }
 
-  private updateItem(replacement: PaperItem) {
-    this.store.edit(paper => ({ ...paper, items: paper.items.map(item => item.id === replacement.id ? replacement : item) }));
+  private updateItem(replacement: PaperItem, group?: string) {
+    this.store.edit(paper => ({ ...paper, items: paper.items.map(item => item.id === replacement.id ? replacement : item) }), group);
   }
 
   private point(event: MouseEvent): Point {

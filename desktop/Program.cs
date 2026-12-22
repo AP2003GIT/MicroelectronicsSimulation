@@ -153,6 +153,12 @@ internal sealed class LabWindow : Form
                         OpenNotebookLink(message[notebookLink.Length..]);
                         return;
                     }
+                    const string workbenchSave = "save-workbench:";
+                    if (message.StartsWith(workbenchSave, StringComparison.Ordinal))
+                    {
+                        if (message.Length <= 65536) WriteSetting("workbench.json", message[workbenchSave.Length..]);
+                        return;
+                    }
                     if (message != "nanolab-ready") return;
                 }
                 catch (ArgumentException)
@@ -161,6 +167,7 @@ internal sealed class LabWindow : Form
                 }
                 workspaceReady = true;
                 Send("language", language.Id);
+                Send("workbench", ReadSetting("workbench.json"));
                 if (pendingWorkspace is string workspace)
                 {
                     pendingWorkspace = null;
@@ -268,21 +275,27 @@ internal sealed class LabWindow : Form
             browser.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, value }));
     }
 
-    private AppLanguage ReadLanguage()
+    private string ReadSetting(string name)
     {
         try
         {
-            var stored = File.ReadAllText(Path.Combine(settingsDirectory, "language.txt")).Trim();
-            return Languages.FirstOrDefault(choice => choice.Id == stored) ?? Languages[0];
+            var file = new FileInfo(Path.Combine(settingsDirectory, name));
+            return file.Exists && file.Length <= 65536 ? File.ReadAllText(file.FullName).Trim() : "";
         }
         catch (IOException)
         {
-            return Languages[0];
+            return "";
         }
         catch (UnauthorizedAccessException)
         {
-            return Languages[0];
+            return "";
         }
+    }
+
+    private AppLanguage ReadLanguage()
+    {
+        var stored = ReadSetting("language.txt");
+        return Languages.FirstOrDefault(choice => choice.Id == stored) ?? Languages[0];
     }
 
     private void SelectLanguage(AppLanguage choice)
@@ -291,14 +304,19 @@ internal sealed class LabWindow : Form
         UpdateLanguageLabels();
         if (!view.Visible) status.Text = language.Starting;
         Send("language", choice.Id);
+        WriteSetting("language.txt", choice.Id);
+    }
+
+    private void WriteSetting(string name, string value)
+    {
         try
         {
             Directory.CreateDirectory(settingsDirectory);
-            string temporary = Path.Combine(settingsDirectory, "language-" + Guid.NewGuid() + ".tmp");
+            string temporary = Path.Combine(settingsDirectory, "setting-" + Guid.NewGuid() + ".tmp");
             try
             {
-                File.WriteAllText(temporary, choice.Id);
-                File.Move(temporary, Path.Combine(settingsDirectory, "language.txt"), overwrite: true);
+                File.WriteAllText(temporary, value);
+                File.Move(temporary, Path.Combine(settingsDirectory, name), overwrite: true);
             }
             finally
             {
@@ -307,11 +325,11 @@ internal sealed class LabWindow : Form
         }
         catch (IOException)
         {
-            // Keep the chosen language available for the current session.
+            // Keep the setting available for the current session.
         }
         catch (UnauthorizedAccessException)
         {
-            // Keep the chosen language available for the current session.
+            // Keep the setting available for the current session.
         }
     }
 

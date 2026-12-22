@@ -16,6 +16,7 @@ export interface ExperimentState {
 }
 
 export interface PlotSnapshot {
+  kind?: 'workbench';
   source: string;
   title: string;
   width: number;

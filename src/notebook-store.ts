@@ -18,7 +18,12 @@ export class NotebookStore {
   readonly error = signal('');
   readonly conflict = signal(false);
   private readonly saved = signal<Paper | undefined>(undefined);
+  private readonly past = signal<Paper[]>([]);
+  private readonly future = signal<Paper[]>([]);
   readonly dirty = computed(() => !!this.active() && this.active() !== this.saved());
+  readonly canUndo = computed(() => this.past().length > 0 && !this.busy());
+  readonly canRedo = computed(() => this.future().length > 0 && !this.busy());
+  private editGroup?: string;
   private revision?: string;
   private timer?: ReturnType<typeof setTimeout>;
   private inFlight?: Promise<boolean>;
@@ -64,11 +69,38 @@ export class NotebookStore {
     }
   }
 
-  edit(edit: (paper: Paper) => Paper) {
+  edit(edit: (paper: Paper) => Paper, group?: string) {
     const paper = this.active();
     if (!paper || this.busy()) return;
-    this.active.set(edit(paper));
+    const next = edit(paper);
+    if (next === paper) return;
+    if (!group || group !== this.editGroup) this.past.update(history => [...history.slice(-29), paper]);
+    this.editGroup = group;
+    this.future.set([]);
+    this.active.set(next);
     this.schedule();
+  }
+
+  endEdit() { this.editGroup = undefined; }
+
+  stepHistory(redo: boolean) {
+    const current = this.active();
+    if (!current || this.busy()) return;
+    const from = redo ? this.future : this.past;
+    const to = redo ? this.past : this.future;
+    const previous = from().at(-1);
+    if (!previous) return;
+    from.update(entries => entries.slice(0, -1));
+    to.update(entries => [...entries, current]);
+    this.endEdit();
+    this.active.set(previous);
+    this.schedule();
+  }
+
+  private clearHistory() {
+    this.endEdit();
+    this.past.set([]);
+    this.future.set([]);
   }
 
   async save(): Promise<boolean> {
@@ -111,6 +143,7 @@ export class NotebookStore {
       this.papers.update(papers => papers.filter(item => item.id !== paper.id));
       this.active.set(undefined);
       this.saved.set(undefined);
+      this.clearHistory();
       this.revision = undefined;
       this.conflict.set(false);
       this.error.set('');
@@ -135,6 +168,7 @@ export class NotebookStore {
 
   private start(paper: Paper, revision?: string) {
     this.revision = revision;
+    this.clearHistory();
     this.saved.set(undefined);
     this.active.set(paper);
     this.conflict.set(false);

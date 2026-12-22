@@ -18,6 +18,22 @@ Model¦Model¦Modell¦Modèle¦Modelo¦Модель¦模型
 Plot¦Grafik¦Diagramm¦Graphique¦Gráfica¦График¦曲线¦Graf
 Split view¦Podeljeni prikaz¦Geteilte Ansicht¦Vue partagée¦Vista dividida¦Разделённый вид¦分屏视图¦Podijeljeni prikaz
 Guide¦Vodič¦Anleitung¦Guide¦Guía¦Руководство¦指南
+Recent experiments¦Nedavni eksperimenti¦Letzte Experimente¦Expériences récentes¦Experimentos recientes¦Недавние эксперименты¦最近的实验¦Nedavni pokusi
+Resize model and plot¦Promeni veličinu modela i grafika¦Größe von Modell und Diagramm ändern¦Redimensionner le modèle et le graphique¦Cambiar el tamaño del modelo y la gráfica¦Изменить размер модели и графика¦调整模型和图表大小¦Promijeni veličinu modela i grafa
+Enter a value from {min} to {max}.¦Unesi vrednost od {min} do {max}.¦Gib einen Wert von {min} bis {max} ein.¦Saisissez une valeur de {min} à {max}.¦Introduce un valor entre {min} y {max}.¦Введите значение от {min} до {max}.¦请输入 {min} 到 {max} 之间的值。¦Unesi vrijednost od {min} do {max}.
+Use steps of {step} from {min} to {max}.¦Koristi korak {step} od {min} do {max}.¦Verwende Schritte von {step} zwischen {min} und {max}.¦Utilisez un pas de {step} entre {min} et {max}.¦Usa pasos de {step} entre {min} y {max}.¦Используйте шаг {step} от {min} до {max}.¦请在 {min} 到 {max} 之间以 {step} 为步长输入。
+Capture workbench¦Snimi radni prostor¦Arbeitsbereich erfassen¦Capturer l’espace de travail¦Capturar el espacio de trabajo¦Снимок рабочей области¦截取工作区
+Workbench ready to add¦Snimak radnog prostora spreman za dodavanje¦Aufnahme des Arbeitsbereichs zum Einfügen bereit¦Capture prête à ajouter¦Captura lista para añadir¦Снимок рабочей области готов к добавлению¦工作区截图可添加
+Switch to an available model view to capture the workbench.¦Pređi na dostupan prikaz modela za snimanje radnog prostora.¦Wechsle zur verfügbaren Modellansicht, um den Arbeitsbereich zu erfassen.¦Passez à une vue disponible du modèle pour capturer l’espace de travail.¦Cambia a una vista disponible del modelo para capturar el espacio de trabajo.¦Перейдите к доступному виду модели, чтобы сделать снимок рабочей области.¦请切换到可用的模型视图以截取工作区。
+Undo¦Opozovi¦Rückgängig¦Annuler¦Deshacer¦Отменить¦撤销¦Poništi
+Redo¦Ponovi¦Wiederholen¦Rétablir¦Rehacer¦Повторить¦重做
+Back to guide¦Nazad na vodič¦Zurück zur Anleitung¦Retour au guide¦Volver a la guía¦Вернуться к руководству¦返回指南¦Natrag na vodič
+Your prediction¦Tvoje predviđanje¦Deine Vorhersage¦Votre prévision¦Tu predicción¦Ваш прогноз¦你的预测
+Predict whether a weak write will flip the stored bit.¦Predvidi da li će slab upis promeniti sačuvani bit.¦Sage voraus, ob ein schwacher Schreibzugriff das gespeicherte Bit umkippen lässt.¦Prévoyez si une écriture faible fera basculer le bit stocké.¦Predice si una escritura débil hará cambiar el bit almacenado.¦Предскажите, изменит ли слабая запись сохранённый бит.¦预测弱写入是否会翻转存储位。¦Predvidi hoće li slab upis promijeniti pohranjeni bit.
+Bit stays at 1¦Bit ostaje 1¦Bit bleibt auf 1¦Le bit reste à 1¦El bit sigue en 1¦Бит остаётся равным 1¦位保持为 1
+Bit flips to 0¦Bit prelazi na 0¦Bit kippt auf 0¦Le bit passe à 0¦El bit cambia a 0¦Бит меняется на 0¦位翻转为 0
+Watch Q and its complement. At 12 ns, is Q still higher?¦Posmatraj Q i komplement. Da li je Q i dalje viši na 12 ns?¦Beobachte Q und sein Komplement. Ist Q nach 12 ns noch höher?¦Observez Q et son complément. À 12 ns, Q est-il toujours plus élevé ?¦Observa Q y su complemento. A los 12 ns, ¿sigue siendo más alto Q?¦Наблюдайте Q и его дополнение. Остаётся ли Q выше через 12 нс?¦观察 Q 及其互补节点。12 ns 时 Q 是否仍更高？
+Keep the starting bit and supply the same. Watch whether stronger access pulls Q below its complement.¦Zadrži početni bit i napajanje. Proveri da li jači pristup spušta Q ispod njegovog komplementa.¦Behalte Anfangsbit und Versorgung bei. Prüfe, ob der stärkere Zugriff Q unter sein Komplement zieht.¦Gardez le bit initial et l’alimentation identiques. Observez si l’accès plus fort abaisse Q sous son complément.¦Mantén el bit inicial y la alimentación. Observa si el acceso más fuerte baja Q por debajo de su complemento.¦Сохраните исходный бит и питание. Проверьте, опустит ли более сильный доступ Q ниже его дополнения.¦保持初始位和电源不变。观察更强的访问是否将 Q 拉到互补节点以下。
 Parameters¦Parametri¦Parameter¦Paramètres¦Parámetros¦Параметры¦参数
 Parameter¦Parametar¦Parameter¦Paramètre¦Parámetro¦Параметр¦参数
 Reset¦Vrati početno stanje¦Zurücksetzen¦Réinitialiser¦Restablecer¦Сбросить¦重置

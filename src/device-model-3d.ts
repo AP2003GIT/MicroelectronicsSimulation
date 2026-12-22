@@ -38,7 +38,8 @@ const playbackOnly = new Set<SceneKind>(['mems', 'sram', 'common-source', 'drude
       </div>
     }
     <div class="model-surface" #surface>
-      <canvas #canvas [attr.aria-label]="description() + (quantum() ? '. ' + ((density() ? 'Probability density' : 'Complex wavefunction') | tr) : '')" role="img"></canvas>
+      <canvas #canvas [attr.aria-label]="description() + (quantum() ? '. ' + ((density() ? 'Probability density' : 'Complex wavefunction') | tr) : '')" role="img"
+        (capturemodel)="capture($event)"></canvas>
       @if (unavailable()) {
         <p class="model-placeholder" role="status">{{ '3D rendering is unavailable.' | tr }} {{ 'Select the 2D view.' | tr }}</p>
       }
@@ -131,6 +132,12 @@ export class DeviceModel3d {
     this.camera.position.copy(offset.setFromSpherical(orbit).add(controls.target));
     controls.update();
     this.invalidate();
+  }
+
+  protected capture(event: Event) {
+    if (!this.renderer || !this.drawable || this.unavailable()) return;
+    this.renderer.render(this.scene, this.camera);
+    event.preventDefault();
   }
 
   zoom(factor: number) {
