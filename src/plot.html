@@ -1,4 +1,4 @@
-@if (pinned() || measured()) {
+@if (showLegend() && (pinned() || measured())) {
   <div class="run-legend" [attr.aria-label]="'Plot legend' | tr">
     <span><i class="live-trace" aria-hidden="true"></i> {{ 'Live run' | tr }}</span>
     @if (pinned()) { <span><i class="pinned-trace" aria-hidden="true"></i> {{ 'Pinned run' | tr }}</span> }
@@ -48,7 +48,7 @@
             }
             @if (measured()) {
               <span>{{ 'Measured' | tr }} <strong [attr.data-measured-cursor]="point.id">{{ format(point.observed) }}</strong></span>
-              <span>{{ 'Live − measured' | tr }} <strong>{{ format(point.measuredDelta) }}</strong></span>
+              <span>{{ (residualComparison() ? 'Measured − simulated' : 'Live − measured') | tr }} <strong>{{ format(point.measuredDelta) }}</strong></span>
             }
           </div>
         </div>

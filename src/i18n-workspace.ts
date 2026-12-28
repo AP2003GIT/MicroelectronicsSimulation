@@ -1,5 +1,46 @@
 // Source ¦ Serbian Latin ¦ German ¦ French ¦ Spanish ¦ Russian ¦ Simplified Chinese ¦ Croatian override
 export const workspaceMessages = `
+NMOS characterization lab¦Laboratorija za karakterizaciju NMOS-a¦Labor zur NMOS-Charakterisierung¦Laboratoire de caractérisation NMOS¦Laboratorio de caracterización NMOS¦Лаборатория характеризации NMOS¦NMOS 特性实验¦Laboratorij za karakterizaciju NMOS-a
+Open NMOS characterization lab¦Otvori laboratoriju za karakterizaciju NMOS-a¦NMOS-Charakterisierung öffnen¦Ouvrir le laboratoire de caractérisation NMOS¦Abrir laboratorio de caracterización NMOS¦Открыть лабораторию характеризации NMOS¦打开 NMOS 特性实验¦Otvori laboratorij za karakterizaciju NMOS-a
+Compare output curves at several gate voltages and see how they match measured data.¦Uporedi izlazne karakteristike pri različitim naponima gejta i proveri slaganje sa merenjima.
+Preview of simulated NMOS output curves¦Pregled simuliranih izlaznih karakteristika NMOS-a
+Back to experiments¦Nazad na eksperimente¦Zurück zu den Experimenten¦Retour aux expériences¦Volver a los experimentos¦Назад к экспериментам¦返回实验列表¦Povratak na eksperimente
+Sweep drain–source voltage at several fixed gate voltages. Then compare each simulated curve with bench or SPICE data.¦Menjaj napon između drejna i sorsa pri nekoliko fiksnih napona gejta. Uporedi svaku simuliranu krivu sa laboratorijskim merenjima ili podacima iz SPICE-a.
+Guided exercise¦Vođena vežba¦Geführte Übung¦Exercice guidé¦Ejercicio guiado¦Упражнение с подсказками¦引导练习¦Vođena vježba
+Predict¦Predvidi
+At a 0.6 V threshold, which gate voltage gives the lower drain voltage at the start of saturation?¦Ako je napon praga 0,6 V, pri kom naponu gejta zasićenje počinje na nižem naponu drejna?
+Sweep and measure¦Promeni napon i izmeri
+Load the guide settings, then use the cursors to compare the rise and flat portions of the 1.2 V and 1.8 V curves.¦Učitaj podešavanja za vežbu i kursorima uporedi rastuće i ravne delove krivih na 1,2 V i 1,8 V.
+Load guide settings¦Učitaj podešavanja za vežbu
+Inspect a guide curve¦Ispitaj krivu iz vežbe
+Inspect {voltage} V¦Ispitaj {voltage} V
+Hide explanation¦Sakrij objašnjenje
+Check prediction¦Proveri predviđanje
+The 1.2 V curve levels off first. Saturation begins at Vᴅₛ = Vɢₛ − Vₜ, so the two curves flatten at 0.6 V and 1.2 V.¦Kriva za 1,2 V se prva poravnava. Zasićenje počinje pri Vᴅₛ = Vɢₛ − Vₜ, pa se krive poravnavaju na 0,6 V i 1,2 V.
+Compare with data¦Uporedi sa podacima
+Select the 1.8 V curve and load the synthetic example or import your own CSV. Where does the residual grow? Explain what the ideal model leaves out.¦Izaberi krivu za 1,8 V i učitaj sintetički primer ili svoj CSV. Gde rezidual raste? Objasni šta idealni model zanemaruje.
+Drain voltage sweeps¦Promena napona drejna¦Drainspannungs-Sweeps¦Balayages de la tension de drain¦Barridos de tensión de drenador¦Развёртки напряжения стока¦漏极电压扫描¦Promjena napona odvoda
+Gate voltages Vɢₛ (V)¦Naponi gejta Vɢₛ (V)
+Run sweeps¦Izračunaj krive¦Kennlinien berechnen¦Calculer les courbes¦Calcular curvas¦Рассчитать кривые¦计算曲线¦Izračunaj krivulje
+Enter two to six different gate voltages from 0 to 3 V, separated by commas. Each drain sweep covers 0 to 3 V.¦Unesi od dva do šest različitih napona gejta od 0 do 3 V, razdvojenih zarezima. Svaka kriva pokriva napon drejna od 0 do 3 V. Za decimalne vrednosti koristi tačku.
+Enter two to six different gate voltages between 0 and 3 V.¦Unesi od dva do šest različitih napona gejta između 0 i 3 V.
+NMOS output curves¦Izlazne karakteristike NMOS-a¦NMOS-Ausgangskennlinien¦Courbes de sortie NMOS¦Curvas de salida NMOS¦Выходные характеристики NMOS¦NMOS 输出曲线¦Izlazne karakteristike NMOS-a
+Gate voltage for cursors and CSV¦Napon gejta za kursore i CSV
+Lines show the simulation. Dots show measured data or the synthetic example. Select a gate voltage to inspect its curve.¦Linije prikazuju simulaciju, a tačke merenja ili sintetički primer. Izaberi napon gejta da ispitaš odgovarajuću krivu.
+Data for Vɢₛ = {voltage} V¦Podaci za Vɢₛ = {voltage} V
+Load synthetic example¦Učitaj sintetički primer¦Synthetisches Beispiel laden¦Charger l’exemple synthétique¦Cargar ejemplo sintético¦Загрузить синтетический пример¦加载合成示例¦Učitaj sintetički primjer
+Synthetic example¦Sintetički primer
+Long-channel square-law model. Once the drain voltage reaches the gate overdrive, the simulated current stays flat. The model omits channel-length modulation and subthreshold conduction.¦Kvadratni model tranzistora sa dugim kanalom. Kada napon drejna dostigne razliku napona gejta i praga, struja u simulaciji ostaje konstantna. Model zanemaruje modulaciju dužine kanala i provođenje ispod praga.
+Current residuals¦Reziduali struje¦Stromresiduen¦Résidus de courant¦Residuos de corriente¦Остатки по току¦电流残差¦Reziduali struje
+Measured − simulated¦Izmereno − simulirano
+Measured − simulated (mA)¦Izmereno − simulirano (mA)
+Residual = measured − simulated current at the same drain and gate voltage. Positive values mean the measured current is higher.¦Rezidual je izmerena minus simulirana struja pri istim naponima drejna i gejta. Pozitivna vrednost znači da je izmerena struja veća.
+Reading residuals at Vɢₛ = {voltage} V¦Očitavanje reziduala za Vɢₛ = {voltage} V
+Import data within the drain sweep range or load the synthetic example to see residuals.¦Uvezi podatke iz opsega napona drejna ili učitaj sintetički primer da bi video reziduale.
+Data source¦Izvor podataka
+Compared points¦Upoređene tačke
+Outside sweep¦Van opsega
+Root mean square error¦Koren srednje kvadratne greške
 Measured data¦Izmereni podaci¦Messdaten¦Données mesurées¦Datos medidos¦Измеренные данные¦实测数据¦Izmjereni podaci
 Measured¦Izmereno¦Gemessen¦Mesuré¦Medido¦Измерено¦实测值¦Izmjereno
 Live − measured¦Simulacija − merenje¦Simulation − Messung¦Simulation − mesure¦Simulación − medición¦Модель − измерение¦仿真值 − 实测值¦Simulacija − mjerenje

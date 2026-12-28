@@ -16,6 +16,12 @@ export interface Band {
   divider?: number;
 }
 
+export interface PlotSeries {
+  samples: Samples;
+  color: string;
+  points?: boolean;
+}
+
 const guides = [
   { id: 'A', fraction: 0.3, color: '#f4c991' },
   { id: 'B', fraction: 0.7, color: '#9bc8ff' },
@@ -40,6 +46,12 @@ export class LabChart {
   readonly reference = input<Samples>();
   readonly pinned = input<Samples>();
   readonly measured = input<MeasuredData>();
+  readonly series = input<readonly PlotSeries[]>([]);
+  readonly liveTint = input(liveColor);
+  readonly measurementTint = input(measuredColor);
+  readonly showLegend = input(true);
+  readonly pointPlot = input(false);
+  readonly residualComparison = input(false);
   private readonly measuredCurve = computed<Samples | undefined>(() => {
     const data = this.measured();
     if (!data) return undefined;
@@ -91,7 +103,8 @@ export class LabChart {
       const delta = live === undefined || baseline === undefined ? undefined : live - baseline;
       const observed = measured && sampleAt(measured, x);
       return { ...guide, x, live, pinned: baseline, delta, observed,
-        measuredDelta: live === undefined || observed === undefined ? undefined : live - observed };
+        measuredDelta: live === undefined || observed === undefined ? undefined
+          : this.residualComparison() ? observed - live : live - observed };
     });
     const [a, b] = points;
     const dx = b.x - a.x;
@@ -316,8 +329,9 @@ export class LabChart {
     const pinnedY = pinned?.y ?? [];
     const referenceY = reference?.y ?? [];
     const [start, end] = yRange ?? [Math.min(0, ...samples.y, ...pinnedY, ...referenceY), Math.max(0, ...samples.y, ...pinnedY, ...referenceY)];
-    const yMin = Math.min(start, ...(measured?.y ?? []));
-    const yMax = Math.max(end, ...(measured?.y ?? []));
+    const series = this.series();
+    const yMin = Math.min(start, ...(measured?.y ?? []), ...series.map(trace => Math.min(...trace.samples.y)));
+    const yMax = Math.max(end, ...(measured?.y ?? []), ...series.map(trace => Math.max(...trace.samples.y)));
     const yStep = this.tickStep(yMax - yMin || 1);
     const low = Math.floor(yMin / yStep) * yStep;
     const high = (Math.ceil(yMax / yStep) || (yMin === 0 ? 5 : 0)) * yStep;
@@ -364,19 +378,34 @@ export class LabChart {
       }
       ctx.setLineDash([]);
     }
-    this.trace(ctx, samples, toX, toY, view.id === 'charge');
-    if (['field', 'density', 'concentration', 'scattering'].includes(view.id)) {
-      ctx.lineTo(toX(samples.x[samples.x.length - 1]), toY(0));
-      ctx.lineTo(toX(samples.x[0]), toY(0));
-      ctx.closePath();
-      ctx.fillStyle = '#463064';
-      ctx.fill();
-      this.trace(ctx, samples, toX, toY);
+    for (const trace of series) {
+      if (trace.points) {
+        this.scatter(ctx, trace.samples, toX, toY, trace.color);
+      } else {
+        this.trace(ctx, trace.samples, toX, toY);
+        ctx.strokeStyle = trace.color;
+        ctx.lineWidth = 1.9;
+        ctx.stroke();
+      }
     }
-    ctx.strokeStyle = liveColor;
-    ctx.lineWidth = 2.7;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+    const tint = this.liveTint();
+    if (this.pointPlot()) {
+      this.scatter(ctx, samples, toX, toY, tint);
+    } else {
+      this.trace(ctx, samples, toX, toY, view.id === 'charge');
+      if (['field', 'density', 'concentration', 'scattering'].includes(view.id)) {
+        ctx.lineTo(toX(samples.x[samples.x.length - 1]), toY(0));
+        ctx.lineTo(toX(samples.x[0]), toY(0));
+        ctx.closePath();
+        ctx.fillStyle = '#463064';
+        ctx.fill();
+        this.trace(ctx, samples, toX, toY);
+      }
+      ctx.strokeStyle = tint;
+      ctx.lineWidth = 2.7;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
     if (reference) {
       this.trace(ctx, reference, toX, toY);
       ctx.setLineDash([5, 5]);
@@ -393,21 +422,11 @@ export class LabChart {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    if (measured) {
-      ctx.beginPath();
-      measured.x.forEach((x, index) => {
-        const px = toX(x);
-        const py = toY(measured.y[index]);
-        ctx.moveTo(px + 3, py);
-        ctx.arc(px, py, 3, 0, 2 * Math.PI);
-      });
-      ctx.fillStyle = measuredColor;
-      ctx.fill();
-    }
+    if (measured) this.scatter(ctx, measured, toX, toY, this.measurementTint());
     if (marker) this.dot(ctx, toX(marker.x), toY(marker.y), '#ffffff');
     if (cursor && cursor.x >= xMin && cursor.x <= xMax && cursor.y >= low && cursor.y <= high) {
       this.line(ctx, toX(cursor.x), top, toX(cursor.x), bottom, '#bba0d2');
-      this.dot(ctx, toX(cursor.x), toY(cursor.y), '#d4b0ff');
+      this.dot(ctx, toX(cursor.x), toY(cursor.y), tint);
     }
     if (measurements) {
       ctx.textBaseline = 'top';
@@ -421,10 +440,23 @@ export class LabChart {
         ctx.fillText(point.id, labelX, top + (close && point.id === 'B' ? 19 : 4));
         if (point.live !== undefined) this.dot(ctx, x, toY(point.live), point.color);
         if (point.pinned !== undefined) this.dot(ctx, x, toY(point.pinned), pinnedColor);
-        if (point.observed !== undefined) this.dot(ctx, x, toY(point.observed), measuredColor);
+        if (point.observed !== undefined) this.dot(ctx, x, toY(point.observed), this.measurementTint());
       }
     }
     ctx.restore();
+  }
+
+  private scatter(ctx: CanvasRenderingContext2D, samples: Samples, toX: (x: number) => number,
+    toY: (y: number) => number, color: string) {
+    ctx.beginPath();
+    samples.x.forEach((x, index) => {
+      const px = toX(x);
+      const py = toY(samples.y[index]);
+      ctx.moveTo(px + 3, py);
+      ctx.arc(px, py, 3, 0, 2 * Math.PI);
+    });
+    ctx.fillStyle = color;
+    ctx.fill();
   }
 
   private trace(ctx: CanvasRenderingContext2D, samples: Samples, toX: (x: number) => number,

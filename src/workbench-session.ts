@@ -27,7 +27,7 @@ export function readWorkbench(data: string) {
     const stored = JSON.parse(data);
     if (stored?.version !== 1) return { recent, balance, guideNotes };
     if (Number.isFinite(stored.balance)) balance = Math.min(splitMax, Math.max(splitMin, stored.balance));
-    for (const key of Object.keys(guidedLabs) as ModelId[]) {
+    for (const key of [...Object.keys(guidedLabs), 'mosfet'] as ModelId[]) {
       const note = stored.guideNotes?.[key];
       if (typeof note === 'string') guideNotes[key] = note.slice(0, observationLimit);
     }

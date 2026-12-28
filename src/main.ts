@@ -14,6 +14,8 @@ import { ParameterSweep } from './parameter-sweep';
 import { ParameterGrid } from './parameter-grid';
 import { MeasurementImport, type MeasuredData } from './measurement-import';
 import { ModelInspector } from './model-inspector';
+import { NmosCharacterization } from './nmos-characterization';
+import { fetchSimulation } from './simulation-api';
 import { guidedLabs, guideSteps, observationLimit, observeLab, type GuideResult, type LabReading, type LabStep, type SramStep } from './guided-labs';
 import modelChecks from './model-checks.json';
 import { SavedExperiments } from './saved-experiments';
@@ -33,7 +35,7 @@ interface PinnedRun {
 
 @Component({
   selector: 'nano-lab',
-  imports: [NgTemplateOutlet, LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, SavedExperiments, ParameterEntry, ParameterSweep, ParameterGrid, MeasurementImport, ModelInspector, TrPipe],
+  imports: [NgTemplateOutlet, LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, SavedExperiments, ParameterEntry, ParameterSweep, ParameterGrid, MeasurementImport, ModelInspector, NmosCharacterization, TrPipe],
   templateUrl: './lab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -43,6 +45,7 @@ class NanoLab {
   readonly experimentQuery = signal('');
   readonly notebookOpen = signal(false);
   readonly notebookVisited = signal(false);
+  readonly characterizationOpen = signal(false);
   readonly experimentGroups = computed(() => {
     const words = searchText(this.experimentQuery()).trim().split(/\s+/);
     const groups = new Map<string, typeof models>();
@@ -247,7 +250,7 @@ class NanoLab {
       this.recent.set(recent);
       this.i18n.saveWorkbench(JSON.stringify({ version: 1, recent, balance: this.splitBalance(), guideNotes: this.guideNotes() }));
     });
-    this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.closeNotebook(), data => {
+    this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.goHome(), data => {
       if (this.sessionReady()) return;
       const { recent, balance, guideNotes } = readWorkbench(data);
       this.recent.set(recent);
@@ -265,7 +268,7 @@ class NanoLab {
   }
 
   select(id: ModelId) {
-    this.closeNotebook();
+    this.goHome();
     if (id === this.model().id) return;
     const next = models.find(model => model.id === id)!;
     this.saved.set(this.model().id, this.values());
@@ -299,6 +302,22 @@ class NanoLab {
   closeNotebook() {
     if (!this.notebookOpen()) return;
     this.notebookOpen.set(false);
+    window.scrollTo(0, 0);
+  }
+
+  goHome() {
+    const wasOpen = this.characterizationOpen();
+    this.characterizationOpen.set(false);
+    this.closeNotebook();
+    if (wasOpen) window.scrollTo(0, 0);
+  }
+
+  openCharacterization() {
+    this.closeParameters();
+    this.closeNotebook();
+    this.restoredPositions.set(this.chart()?.cursorPositions());
+    this.pause();
+    this.characterizationOpen.set(true);
     window.scrollTo(0, 0);
   }
 
@@ -342,8 +361,8 @@ class NanoLab {
     this.guidePredictions.update(choices => ({ ...choices, [this.model().id]: choice }));
   }
 
-  recordObservation(note: string) {
-    this.guideNotes.update(notes => ({ ...notes, [this.model().id]: note.slice(0, observationLimit) }));
+  recordObservation(note: string, modelId = this.model().id) {
+    this.guideNotes.update(notes => ({ ...notes, [modelId]: note.slice(0, observationLimit) }));
   }
 
   loadReferenceCheck() {
@@ -444,8 +463,8 @@ class NanoLab {
     try {
       const state = decodeExperiment(saved);
       const [result, baseline] = await Promise.all([
-        this.fetchSimulation(state.modelId, state.values, controller.signal),
-        state.baseline ? this.fetchSimulation(state.modelId, state.baseline, controller.signal) : undefined,
+        fetchSimulation(state.modelId, state.values, controller.signal),
+        state.baseline ? fetchSimulation(state.modelId, state.baseline, controller.signal) : undefined,
       ]);
       if (controller.signal.aborted) return;
       const previous = this.model();
@@ -468,7 +487,7 @@ class NanoLab {
       this.reading.set(result);
       this.loading.set(false);
       this.error.set('');
-      this.closeNotebook();
+      this.goHome();
       if (state.appVersion !== appVersion) this.experimentMessage.set('This experiment was recalculated in the current NanoLab version.');
     } catch {
       if (!controller.signal.aborted) this.experimentMessage.set('NanoLab could not restore the experiment in this version.');
@@ -567,7 +586,7 @@ class NanoLab {
     const controller = new AbortController();
     this.request = controller;
     try {
-      const result = await this.fetchSimulation(this.model().id, values, controller.signal);
+      const result = await fetchSimulation(this.model().id, values, controller.signal);
       if (controller.signal.aborted) return false;
       if (playback) this.values.set(values);
       this.reading.set(result);
@@ -589,17 +608,6 @@ class NanoLab {
     } finally {
       if (!playback && !controller.signal.aborted && this.timer === undefined) this.loading.set(false);
     }
-  }
-
-  private async fetchSimulation(model: ModelId, values: Record<string, number>, signal: AbortSignal): Promise<Result> {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(values)) params.set(key, String(value));
-    const response = await fetch('/api/simulations/' + model + '?' + params, { signal });
-    if (!response.ok) {
-      const body = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
-      throw new Error(body.error ?? 'The Java simulation server is unavailable. Check that it is running, then retry.');
-    }
-    return response.json();
   }
 
   parameterText(parameter: Parameter, value: number) {

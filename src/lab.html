@@ -12,7 +12,7 @@
       <div class="catalog-group" role="group" [attr.aria-label]="group.category | tr">
         <p class="nav-label" aria-hidden="true">{{ group.category | tr }}</p>
         @for (entry of group.entries; track entry.id) {
-          <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && model().id === entry.id ? 'page' : null"
+          <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && !characterizationOpen() && model().id === entry.id ? 'page' : null"
             (click)="select(entry.id)">
             <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
             <span>{{ entry.title | tr }}</span>
@@ -51,7 +51,7 @@
         <div class="catalog-group" role="group" [attr.aria-label]="group.category | tr">
           <p class="nav-label" aria-hidden="true">{{ group.category | tr }}</p>
           @for (entry of group.entries; track entry.id) {
-            <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && model().id === entry.id ? 'page' : null"
+            <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && !characterizationOpen() && model().id === entry.id ? 'page' : null"
               (click)="select(entry.id); experimentMenu.close()">
               <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
               <span>{{ entry.title | tr }}</span>
@@ -68,7 +68,7 @@
     <details class="recent-list" open>
       <summary>{{ 'Recent experiments' | tr }}</summary>
       @for (entry of recentExperiments(); track entry.id) {
-        <button class="recent-experiment quiet-button" type="button" [attr.aria-current]="!notebookOpen() && entry.id === model().id ? 'page' : null"
+        <button class="recent-experiment quiet-button" type="button" [attr.aria-current]="!notebookOpen() && !characterizationOpen() && entry.id === model().id ? 'page' : null"
           (click)="select(entry.id); experimentMenu.close()">{{ entry.title | tr }}</button>
       }
     </details>
@@ -78,8 +78,8 @@
 <main id="workspace">
   @if (!i18n.desktop) {
     <nav class="app-tools" aria-label="NanoLab">
-      <button class="menu-button brand-name" type="button" [attr.aria-current]="!notebookOpen() ? 'page' : null"
-        (click)="closeNotebook()">NanoLab</button>
+      <button class="menu-button brand-name" type="button" [attr.aria-current]="!notebookOpen() && !characterizationOpen() ? 'page' : null"
+        (click)="goHome()">NanoLab</button>
       <button class="menu-button" type="button" [attr.aria-current]="notebookOpen() ? 'page' : null"
         (click)="openNotebook()">{{ 'Notebook' | tr }}</button>
       <button class="menu-button mobile-catalog" type="button" aria-haspopup="dialog" (click)="experimentMenu.showModal()">
@@ -100,7 +100,10 @@
     <nano-notebook [hidden]="!notebookOpen()" [pendingSnapshot]="pendingSnapshot()" [restoring]="restoring()"
       (snapshotHandled)="pendingSnapshot.set(null)" (reopen)="restoreExperiment($event)"></nano-notebook>
   }
-  @if (!notebookOpen()) {
+  <nano-nmos-characterization [hidden]="notebookOpen()" [open]="characterizationOpen()"
+    [observation]="guideNotes()['mosfet'] ?? ''" (observationChange)="recordObservation($event, 'mosfet')"
+    (openLab)="openCharacterization()" (leaveLab)="goHome()"></nano-nmos-characterization>
+  @if (!notebookOpen() && !characterizationOpen()) {
   @let selectedView = workbenchView();
   <div class="workspace workbench">
     <header class="workspace-title">

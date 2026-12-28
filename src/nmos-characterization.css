@@ -1,0 +1,61 @@
+:host { display: block; container-type: inline-size; }
+:host([hidden]) { display: none; }
+.nmos-home { padding-block: 16px 0; }
+.nmos-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  background: linear-gradient(112deg, #241d34, var(--surface) 78%);
+}
+.nmos-hero.has-preview { grid-template-columns: minmax(0, 1.55fr) minmax(140px, 1fr); }
+.nmos-hero-copy { display: grid; justify-items: start; gap: 7px; }
+.nmos-hero h2 { font-size: var(--type-lg); }
+.nmos-hero p, .nmos-header p, .nmos-hint, .nmos-guide li p, .nmos-model p { color: var(--muted); font-size: var(--type-sm); line-height: 1.5; }
+.nmos-hero .nmos-launch { min-height: 38px; border-color: #786394; background: #302341; }
+.nmos-hero .nmos-launch:hover { background: #493363; }
+.nmos-preview { justify-self: end; width: min(100%, 340px); max-height: 104px; background: var(--plot); border: 1px solid var(--border); border-radius: var(--radius); }
+.nmos-lab { padding-block: 16px 28px; }
+.nmos-header { display: grid; justify-items: start; gap: 8px; margin-block-end: 16px; }
+.nmos-header h1 { font-size: clamp(1.6rem, 3vw, 2.3rem); outline: none; }
+.nmos-back { min-height: 34px; padding-inline: 0; }
+.nmos-layout { display: grid; grid-template-columns: minmax(225px, 26%) minmax(0, 1fr); align-items: start; gap: 12px; }
+.nmos-section, .nmos-guide { padding: 14px; min-width: 0; }
+.nmos-section { display: grid; gap: 9px; }
+.nmos-section h2, .nmos-guide summary { font-size: var(--type-lg); font-weight: 650; }
+.nmos-guide summary, .nmos-model summary { cursor: pointer; }
+.nmos-guide ol { display: grid; gap: 15px; padding-inline-start: 20px; margin-block: 13px 0; }
+.nmos-guide li h3 { font-size: var(--type-sm); }
+.nmos-guide li p { margin-block: 3px 7px; }
+.nmos-guide .nmos-feedback { padding: 8px; border-inline-start: 2px solid var(--accent); background: var(--plot); }
+.nmos-guide .view-group, .nmos-guide .lab-actions { width: fit-content; max-width: 100%; }
+.nmos-guide .lab-actions { margin-block-start: 3px; }
+.nmos-answer { min-height: 35px; padding-inline: 0; }
+.nmos-results { display: grid; gap: 10px; min-width: 0; }
+.nmos-controls .nmos-gate-field { flex: 1 1 180px; }
+.nmos-controls .nmos-gate-field input { width: 100%; }
+.nmos-controls input[type='number'] { width: 7rem; }
+.nmos-settings { color: var(--muted); font-size: var(--type-sm); font-variant-numeric: tabular-nums; }
+.nmos-traces { display: flex; flex-wrap: wrap; gap: 5px; }
+.nmos-traces button { min-height: 35px; font-variant-numeric: tabular-nums; }
+.nmos-traces button[aria-pressed='true'], .nmos-cursors[aria-pressed='true'] { border-color: var(--accent); background: var(--selected); }
+.nmos-traces i { width: 15px; border-top: 2px solid var(--trace-color); }
+.nmos-trace-dot { color: var(--trace-color); font-size: 0.6rem; }
+.nmos-plot-heading { flex-wrap: wrap; gap: 6px 12px; }
+.nmos-plot-heading h3 { font-size: var(--type-sm); }
+.nmos-attachment { display: grid; gap: 5px; border-top: 1px solid var(--border); padding-block-start: 7px; }
+.nmos-model { color: var(--muted); font-size: var(--type-xs); }
+.nmos-model p { margin-block-start: 6px; }
+.nmos-residual lab-chart { --chart-height: clamp(185px, 21vw, 260px); }
+.nmos-empty { background: var(--plot); border: 1px dashed var(--border); border-radius: var(--radius); padding: 12px; font-size: var(--type-sm); color: var(--muted); }
+.nmos-data-table { font-variant-numeric: tabular-nums; }
+.nmos-data-table tbody td:nth-child(2) { min-width: 100px; overflow-wrap: anywhere; }
+@container (max-width: 750px) {
+  .nmos-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 450px) {
+  .nmos-hero.has-preview { grid-template-columns: minmax(0, 1fr); }
+  .nmos-preview { display: none; }
+  .nmos-controls input[type='number'] { width: 6rem; }
+}

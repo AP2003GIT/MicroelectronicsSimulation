@@ -1,0 +1,172 @@
+@if (!open()) {
+  <section class="workspace nmos-home" aria-labelledby="nmos-home-title">
+    <div class="nmos-hero panel" [class.has-preview]="!!hero()">
+      <div class="nmos-hero-copy">
+        <h2 id="nmos-home-title">{{ 'NMOS characterization lab' | tr }}</h2>
+        <p>{{ 'Compare output curves at several gate voltages and see how they match measured data.' | tr }}</p>
+        <button #launch class="csv-button nmos-launch" type="button" (click)="openLab.emit()">
+          {{ 'Open NMOS characterization lab' | tr }}
+        </button>
+      </div>
+      @if (hero()) {
+        <canvas #preview class="nmos-preview" width="380" height="104" role="img" [attr.aria-label]="'Preview of simulated NMOS output curves' | tr"></canvas>
+      }
+    </div>
+  </section>
+} @else {
+  <section class="workspace nmos-lab" aria-labelledby="nmos-title">
+    <header class="nmos-header">
+      <button type="button" class="quiet-button nmos-back" (click)="back()">{{ 'Back to experiments' | tr }}</button>
+      <h1 #title id="nmos-title" tabindex="-1">{{ 'NMOS characterization lab' | tr }}</h1>
+      <p>{{ 'Sweep drain–source voltage at several fixed gate voltages. Then compare each simulated curve with bench or SPICE data.' | tr }}</p>
+    </header>
+
+    <div class="nmos-layout">
+      <details class="panel nmos-guide" open>
+        <summary>{{ 'Guided exercise' | tr }}</summary>
+        <ol>
+          <li>
+            <h3>{{ 'Predict' | tr }}</h3>
+            <p>{{ 'At a 0.6 V threshold, which gate voltage gives the lower drain voltage at the start of saturation?' | tr }}</p>
+            <div class="view-group" role="group" [attr.aria-label]="'Your prediction' | tr">
+              @for (value of guideGates; track value) {
+                <button type="button" [attr.aria-pressed]="prediction() === value"
+                  (click)="prediction.set(value); reveal.set(false)">{{ value }} V</button>
+              }
+            </div>
+          </li>
+          <li>
+            <h3>{{ 'Sweep and measure' | tr }}</h3>
+            <p>{{ 'Load the guide settings, then use the cursors to compare the rise and flat portions of the 1.2 V and 1.8 V curves.' | tr }}</p>
+            <button class="csv-button" type="button" [disabled]="busy()" (click)="runGuide()">{{ 'Load guide settings' | tr }}</button>
+            @if (guideReady()) {
+              <div class="lab-actions" role="group" [attr.aria-label]="'Inspect a guide curve' | tr">
+                @for (value of guideGates; track value) {
+                  <button class="quiet-button" type="button" (click)="inspect(value)">{{ 'Inspect {voltage} V' | tr: { voltage: value } }}</button>
+                }
+              </div>
+              <button class="quiet-button nmos-answer" type="button" [disabled]="prediction() === undefined"
+                (click)="reveal.set(!reveal())" [attr.aria-expanded]="reveal()">{{ (reveal() ? 'Hide explanation' : 'Check prediction') | tr }}</button>
+              @if (reveal()) {
+                <p class="nmos-feedback" role="status">{{ 'The 1.2 V curve levels off first. Saturation begins at Vᴅₛ = Vɢₛ − Vₜ, so the two curves flatten at 0.6 V and 1.2 V.' | tr }}</p>
+              }
+            }
+          </li>
+          <li>
+            <h3>{{ 'Compare with data' | tr }}</h3>
+            <p>{{ 'Select the 1.8 V curve and load the synthetic example or import your own CSV. Where does the residual grow? Explain what the ideal model leaves out.' | tr }}</p>
+          </li>
+        </ol>
+        <label class="guide-observation">
+          <strong>{{ 'Your observations' | tr }}</strong>
+          <textarea #notes rows="4" [maxLength]="observationLimit" [value]="observation()"
+            (input)="observationChange.emit(notes.value)"></textarea>
+        </label>
+      </details>
+
+      <div class="nmos-results">
+        <section class="panel nmos-section" aria-labelledby="nmos-sweep">
+          <h2 id="nmos-sweep">{{ 'Drain voltage sweeps' | tr }}</h2>
+          <form class="sweep-controls nmos-controls" (submit)="submit($event)">
+            <label class="nmos-gate-field">{{ 'Gate voltages Vɢₛ (V)' | tr }}
+              <input #gates type="text" required maxlength="150" [value]="gateInput()" [disabled]="busy()"
+                aria-describedby="nmos-gate-help" (input)="gateInput.set(gates.value)">
+            </label>
+            <label>{{ 'Threshold voltage' | tr }} (V)
+              <input #vt type="number" required step="any" [min]="threshold.min" [max]="threshold.max"
+                [value]="thresholdInput()" [disabled]="busy()" (input)="thresholdInput.set(vt.valueAsNumber)">
+            </label>
+            <label>{{ 'Channel ratio W/L' | tr }}
+              <input #wl type="number" required step="any" [min]="ratio.min" [max]="ratio.max"
+                [value]="ratioInput()" [disabled]="busy()" (input)="ratioInput.set(wl.valueAsNumber)">
+            </label>
+            <button class="csv-button" type="submit" [disabled]="busy()">{{ 'Run sweeps' | tr }}</button>
+          </form>
+          <p id="nmos-gate-help" class="nmos-hint">{{ 'Enter two to six different gate voltages from 0 to 3 V, separated by commas. Each drain sweep covers 0 to 3 V.' | tr }}</p>
+          @if (busy()) { <p role="status">{{ 'Calculating sweep…' | tr }}</p> }
+          @if (message()) { <p role="alert">{{ message() | tr }}</p> }
+        </section>
+
+        @if (run(); as result) {
+          @if (selected(); as active) {
+            <section class="panel nmos-section nmos-output-plot" aria-labelledby="nmos-family">
+              <div class="panel-header nmos-plot-heading">
+                <h2 #familyHeading id="nmos-family" tabindex="-1">{{ 'NMOS output curves' | tr }}</h2>
+                <button type="button" class="csv-button nmos-cursors" [attr.aria-pressed]="cursors()"
+                  (click)="cursors.set(!cursors())">{{ 'Plot cursors' | tr }}</button>
+              </div>
+              <p class="nmos-settings">Vₜ = {{ format(result.settings.threshold) }} V · W/L = {{ format(result.settings.ratio) }}</p>
+              <div class="nmos-traces" role="group" [attr.aria-label]="'Gate voltage for cursors and CSV' | tr">
+                @for (item of comparisons(); track item.curve.gate) {
+                  <button type="button" class="csv-button" [attr.aria-pressed]="active.curve.gate === item.curve.gate"
+                    [style.--trace-color]="item.curve.color" (click)="selectCurve(item.curve.gate)">
+                    <i aria-hidden="true"></i> {{ format(item.curve.gate) }} V
+                    @if (item.measured) { <span class="nmos-trace-dot" aria-hidden="true">●</span><span class="sr-only">{{ 'Measured data' | tr }}</span> }
+                  </button>
+                }
+              </div>
+              <p class="nmos-hint">{{ 'Lines show the simulation. Dots show measured data or the synthetic example. Select a gate voltage to inspect its curve.' | tr }}</p>
+              <lab-chart [view]="outputView" [samples]="active.curve.samples" [series]="familySeries()"
+                [measured]="active.points" [liveTint]="active.curve.color" [measurementTint]="active.curve.color"
+                [measuring]="cursors()" [restoredPositions]="guidePositions()" [showLegend]="false" [residualComparison]="true"></lab-chart>
+              <div class="nmos-attachment">
+                <div class="panel-header nmos-plot-heading">
+                  <h3>{{ 'Data for Vɢₛ = {voltage} V' | tr: { voltage: format(active.curve.gate) } }}</h3>
+                  <button class="quiet-button" type="button" [disabled]="active.curve.saturation === undefined"
+                    (click)="loadExample()">{{ 'Load synthetic example' | tr }}</button>
+                </div>
+                @for (value of [active.curve.gate]; track value) {
+                  <nano-measurement-import [view]="outputView" [overlay]="active.measured"
+                    (overlayChange)="setOverlay(value, $event)"></nano-measurement-import>
+                }
+              </div>
+              <details class="nmos-model">
+                <summary>{{ 'Model equations and assumptions' | tr }}</summary>
+                <p>{{ 'Long-channel square-law model. Once the drain voltage reaches the gate overdrive, the simulated current stays flat. The model omits channel-length modulation and subthreshold conduction.' | tr }}</p>
+                <p>{{ modelEquation }}</p>
+              </details>
+            </section>
+          }
+
+          <section class="panel nmos-section nmos-residual" aria-labelledby="nmos-residual">
+            <h2 id="nmos-residual">{{ 'Current residuals' | tr }}</h2>
+            <p class="nmos-hint">{{ 'Residual = measured − simulated current at the same drain and gate voltage. Positive values mean the measured current is higher.' | tr }}</p>
+            @if (primaryResidual(); as primary) {
+              <p class="nmos-settings">{{ 'Reading residuals at Vɢₛ = {voltage} V' | tr: { voltage: format(primary.curve.gate) } }}</p>
+              <lab-chart [view]="residualView" [samples]="primary.residual" [series]="residualSeries()"
+                [liveTint]="primary.curve.color" [pointPlot]="true"></lab-chart>
+            } @else {
+              <p class="nmos-empty">{{ 'Import data within the drain sweep range or load the synthetic example to see residuals.' | tr }}</p>
+            }
+            @if (hasData()) {
+              <div class="sweep-table">
+                <table class="nmos-data-table">
+                  <thead><tr>
+                    <th scope="col">Vɢₛ (V)</th>
+                    <th scope="col">{{ 'Data source' | tr }}</th>
+                    <th scope="col">{{ 'Compared points' | tr }}</th>
+                    <th scope="col">{{ 'Outside sweep' | tr }}</th>
+                    <th scope="col"><abbr [title]="'Root mean square error' | tr">RMSE</abbr> (mA)</th>
+                  </tr></thead>
+                  <tbody>
+                    @for (item of comparisons(); track item.curve.gate) {
+                      @if (item.measured; as data) {
+                        <tr>
+                          <th scope="row">{{ format(item.curve.gate) }}</th>
+                          <td>{{ data.name === 'Synthetic example' ? ('Synthetic example' | tr) : data.name }}</td>
+                          <td>{{ item.residual.x.length }}</td>
+                          <td>{{ item.outside }}</td>
+                          <td>{{ format(item.rmse) }}</td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+        }
+      </div>
+    </div>
+  </section>
+}

@@ -219,7 +219,7 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
 .chart-axis-label, .chart-x-label { color: var(--muted); font-variant-numeric: tabular-nums; font-size: var(--type-xs); }
 .chart-reading { color: var(--accent); }
 .chart-x-label { text-align: center; }
-.chart-frame canvas { display: block; width: 100%; height: clamp(232px, 32vw, 336px); }
+.chart-frame canvas { display: block; width: 100%; height: var(--chart-height, clamp(232px, 32vw, 336px)); }
 .chart-frame canvas.measuring { cursor: ew-resize; touch-action: pan-y; }
 .run-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; color: var(--muted); font-size: var(--type-xs); }
 .run-legend i { display: inline-block; width: 23px; margin-right: 4px; vertical-align: 0.2em; border-top: 2px solid #d4b0ff; }
