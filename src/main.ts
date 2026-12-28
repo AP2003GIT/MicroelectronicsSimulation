@@ -43,6 +43,7 @@ class NanoLab {
   readonly i18n = inject(I18n);
   readonly languages = languages;
   readonly experimentQuery = signal('');
+  readonly homeOpen = signal(true);
   readonly notebookOpen = signal(false);
   readonly notebookVisited = signal(false);
   readonly characterizationOpen = signal(false);
@@ -61,7 +62,7 @@ class NanoLab {
   readonly model = signal(models[0]);
   readonly compactWorkbench = signal(false);
   readonly splitAvailable = signal(false);
-  readonly requestedView = signal<WorkbenchView | null>(null);
+  readonly requestedView = signal<WorkbenchView | null>('model');
   readonly modelThreeD = signal(false);
   readonly splitBalance = signal(50);
   readonly splitMin = splitMin;
@@ -70,6 +71,8 @@ class NanoLab {
   private readonly resizePointer = signal<number | null>(null);
   private readonly sessionReady = signal(false);
   private readonly recent = signal<RecentExperiment[]>([]);
+  readonly lastExperiment = computed(() => models.find(model => model.id === this.recent()[0]?.modelId));
+  readonly starterExperiments = (['pn', 'mosfet', 'well'] as const).map(id => models.find(model => model.id === id)!);
   readonly recentExperiments = computed(() => this.experimentQuery().trim() ? []
     : this.recent().map(run => models.find(model => model.id === run.modelId)!));
   readonly workbenchView = computed<WorkbenchView>(() => {
@@ -104,6 +107,8 @@ class NanoLab {
   private readonly modelPane = viewChild<ElementRef<HTMLElement>>('modelPane');
   private readonly sidebarCatalog = viewChild<ElementRef<HTMLElement>>('sidebarCatalog');
   private readonly parameterDrawer = viewChild<ElementRef<HTMLDialogElement>>('parameterDrawer');
+  private readonly pageHeading = viewChild<ElementRef<HTMLHeadingElement>>('pageHeading');
+  private readonly focusPage = signal(false);
   readonly currentExperiment = computed<ExperimentState | null>(() => {
     if (this.loading() || this.playing() || this.restoring() || !this.reading()) return null;
     const pinned = this.pinnedRun();
@@ -231,7 +236,7 @@ class NanoLab {
       mixedReadWrite: () => {
         this.model();
         this.experimentGroups();
-        if (this.notebookOpen()) return;
+        if (this.homeOpen() || this.notebookOpen() || this.characterizationOpen()) return;
         const catalog = this.sidebarCatalog()?.nativeElement;
         const active = catalog?.querySelector('[aria-current="page"]');
         if (!catalog || !active || !catalog.clientHeight) return;
@@ -241,13 +246,23 @@ class NanoLab {
         else if (item.top < pane.top) catalog.scrollTop -= pane.top - item.top;
       },
     });
+    afterRenderEffect({ write: () => {
+      const heading = this.pageHeading()?.nativeElement;
+      if (heading && this.focusPage()) {
+        heading.focus({ preventScroll: true });
+        this.focusPage.set(false);
+      }
+    } });
     effect(() => {
       if (!this.sessionReady() || this.playing() || this.resizePointer() !== null) return;
-      const modelId = this.model().id;
-      const entry: RecentExperiment = { modelId, values: this.values(), plotId: this.viewId(),
-        view: this.requestedView(), threeD: this.modelThreeD() };
-      const recent = [entry, ...untracked(this.recent).filter(item => item.modelId !== modelId)].slice(0, recentLimit);
-      this.recent.set(recent);
+      let recent = untracked(this.recent);
+      if (!this.homeOpen() && !this.notebookOpen() && !this.characterizationOpen()) {
+        const modelId = this.model().id;
+        const entry: RecentExperiment = { modelId, values: this.values(), plotId: this.viewId(),
+          view: this.requestedView(), threeD: this.modelThreeD() };
+        recent = [entry, ...recent.filter(item => item.modelId !== modelId)].slice(0, recentLimit);
+        this.recent.set(recent);
+      }
       this.i18n.saveWorkbench(JSON.stringify({ version: 1, recent, balance: this.splitBalance(), guideNotes: this.guideNotes() }));
     });
     this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.goHome(), data => {
@@ -259,6 +274,7 @@ class NanoLab {
       if (recent[0]) {
         this.reading.set(null);
         this.loadWorkbenchModel(models.find(model => model.id === recent[0].modelId)!, recent[0]);
+        this.homeOpen.set(false);
       }
       this.sessionReady.set(true);
       this.schedule(0);
@@ -268,8 +284,12 @@ class NanoLab {
   }
 
   select(id: ModelId) {
-    this.goHome();
-    if (id === this.model().id) return;
+    this.experimentQuery.set('');
+    this.showExperiment();
+    if (id === this.model().id) {
+      if (!this.reading() && !!this.error()) this.schedule(0);
+      return;
+    }
     const next = models.find(model => model.id === id)!;
     this.saved.set(this.model().id, this.values());
     this.loadWorkbenchModel(next, this.recent().find(entry => entry.modelId === id));
@@ -282,7 +302,7 @@ class NanoLab {
 
   private loadWorkbenchModel(next: typeof models[number], recent?: RecentExperiment) {
     this.model.set(next);
-    this.requestedView.set(recent?.view ?? null);
+    this.requestedView.set(recent ? recent.view : 'model');
     this.modelThreeD.set(recent?.threeD ?? !['pn', 'mosfet', 'moscap'].includes(next.id));
     this.values.set(this.saved.get(next.id) ?? recent?.values ?? defaults(next));
     this.viewId.set(recent?.plotId ?? next.views[0].id);
@@ -291,7 +311,7 @@ class NanoLab {
   openNotebook() {
     if (this.notebookOpen()) return;
     this.closeParameters();
-    this.restoredPositions.set(this.chart()?.cursorPositions());
+    this.rememberPlot();
     this.pause();
     this.resizePointer.set(null);
     this.notebookVisited.set(true);
@@ -305,17 +325,35 @@ class NanoLab {
     window.scrollTo(0, 0);
   }
 
-  goHome() {
-    const wasOpen = this.characterizationOpen();
+  goHome(focus = true) {
+    this.closeParameters();
+    this.rememberPlot();
+    this.pause();
+    this.experimentQuery.set('');
+    this.homeOpen.set(true);
     this.characterizationOpen.set(false);
     this.closeNotebook();
-    if (wasOpen) window.scrollTo(0, 0);
+    this.focusPage.set(focus);
+    window.scrollTo(0, 0);
+  }
+
+  private showExperiment() {
+    this.homeOpen.set(false);
+    this.characterizationOpen.set(false);
+    this.closeNotebook();
+    this.focusPage.set(true);
+    window.scrollTo(0, 0);
+  }
+
+  private rememberPlot() {
+    const chart = this.chart();
+    if (chart) this.restoredPositions.set(chart.cursorPositions());
   }
 
   openCharacterization() {
     this.closeParameters();
     this.closeNotebook();
-    this.restoredPositions.set(this.chart()?.cursorPositions());
+    this.rememberPlot();
     this.pause();
     this.characterizationOpen.set(true);
     window.scrollTo(0, 0);
@@ -327,6 +365,10 @@ class NanoLab {
 
   closeParameters() {
     this.parameterDrawer()?.nativeElement.close();
+  }
+
+  dismissOnBackdrop(event: MouseEvent, dialog: HTMLDialogElement) {
+    if (event.target === dialog) dialog.close();
   }
 
   reset() {
@@ -487,7 +529,7 @@ class NanoLab {
       this.reading.set(result);
       this.loading.set(false);
       this.error.set('');
-      this.goHome();
+      this.showExperiment();
       if (state.appVersion !== appVersion) this.experimentMessage.set('This experiment was recalculated in the current NanoLab version.');
     } catch {
       if (!controller.signal.aborted) this.experimentMessage.set('NanoLab could not restore the experiment in this version.');

@@ -1,5 +1,14 @@
 // Source ¦ Serbian Latin ¦ German ¦ French ¦ Spanish ¦ Russian ¦ Simplified Chinese ¦ Croatian override
 export const workspaceMessages = `
+Home¦Početna¦Startseite¦Accueil¦Inicio¦Главная¦首页¦Početna
+Explore microelectronics¦Istraži mikroelektroniku¦Mikroelektronik entdecken¦Explorez la microélectronique¦Explora la microelectrónica¦Изучайте микроэлектронику¦探索微电子学¦Istraži mikroelektroniku
+Pick an experiment, change a setting, and see what happens.¦Izaberi eksperiment, promeni podešavanje i pogledaj rezultat.¦Wähle ein Experiment, ändere eine Einstellung und beobachte das Ergebnis.¦Choisissez une expérience, modifiez un réglage et observez le résultat.¦Elige un experimento, cambia un ajuste y observa el resultado.¦Выберите эксперимент, измените настройку и посмотрите на результат.¦选择一个实验，调整设置并观察结果。¦Odaberi eksperiment, promijeni postavku i pogledaj rezultat.
+Browse experiments¦Pregledaj eksperimente¦Experimente durchsuchen¦Parcourir les expériences¦Ver experimentos¦Все эксперименты¦浏览实验¦Pregledaj eksperimente
+Continue {experiment}¦Nastavi eksperiment {experiment}¦{experiment} fortsetzen¦Reprendre {experiment}¦Continuar con {experiment}¦Продолжить эксперимент «{experiment}»¦继续实验「{experiment}」¦Nastavi eksperiment {experiment}
+Start with these¦Za početak¦Zum Einstieg¦Pour commencer¦Para empezar¦Для начала¦入门实验¦Za početak
+More parameters¦Još parametara¦Weitere Parameter¦Autres paramètres¦Más parámetros¦Другие параметры¦更多参数¦Još parametara
+Analysis and saved experiments¦Analiza i sačuvani eksperimenti¦Analyse und gespeicherte Experimente¦Analyse et expériences enregistrées¦Análisis y experimentos guardados¦Анализ и сохранённые эксперименты¦分析与已保存的实验¦Analiza i spremljeni eksperimenti
+Model settings¦Podešavanja modela¦Modelleinstellungen¦Réglages du modèle¦Ajustes del modelo¦Настройки модели¦模型设置¦Postavke modela
 NMOS characterization lab¦Laboratorija za karakterizaciju NMOS-a¦Labor zur NMOS-Charakterisierung¦Laboratoire de caractérisation NMOS¦Laboratorio de caracterización NMOS¦Лаборатория характеризации NMOS¦NMOS 特性实验¦Laboratorij za karakterizaciju NMOS-a
 Open NMOS characterization lab¦Otvori laboratoriju za karakterizaciju NMOS-a¦NMOS-Charakterisierung öffnen¦Ouvrir le laboratoire de caractérisation NMOS¦Abrir laboratorio de caracterización NMOS¦Открыть лабораторию характеризации NMOS¦打开 NMOS 特性实验¦Otvori laboratorij za karakterizaciju NMOS-a
 Compare output curves at several gate voltages and see how they match measured data.¦Uporedi izlazne karakteristike pri različitim naponima gejta i proveri slaganje sa merenjima.

@@ -22,7 +22,7 @@
     </header>
 
     <div class="nmos-layout">
-      <details class="panel nmos-guide" open>
+      <details class="panel nmos-guide">
         <summary>{{ 'Guided exercise' | tr }}</summary>
         <ol>
           <li>
@@ -72,15 +72,20 @@
               <input #gates type="text" required maxlength="150" [value]="gateInput()" [disabled]="busy()"
                 aria-describedby="nmos-gate-help" (input)="gateInput.set(gates.value)">
             </label>
-            <label>{{ 'Threshold voltage' | tr }} (V)
-              <input #vt type="number" required step="any" [min]="threshold.min" [max]="threshold.max"
-                [value]="thresholdInput()" [disabled]="busy()" (input)="thresholdInput.set(vt.valueAsNumber)">
-            </label>
-            <label>{{ 'Channel ratio W/L' | tr }}
-              <input #wl type="number" required step="any" [min]="ratio.min" [max]="ratio.max"
-                [value]="ratioInput()" [disabled]="busy()" (input)="ratioInput.set(wl.valueAsNumber)">
-            </label>
-            <button class="csv-button" type="submit" [disabled]="busy()">{{ 'Run sweeps' | tr }}</button>
+            <button class="csv-button primary-action" type="submit" [disabled]="busy()">{{ 'Run sweeps' | tr }}</button>
+            <details #advanced class="nmos-advanced">
+              <summary>{{ 'Model settings' | tr }}</summary>
+              <div class="sweep-controls">
+                <label>{{ 'Threshold voltage' | tr }} (V)
+                  <input #vt type="number" required step="any" [min]="threshold.min" [max]="threshold.max"
+                    [value]="thresholdInput()" [disabled]="busy()" (input)="thresholdInput.set(vt.valueAsNumber)" (invalid)="advanced.open = true">
+                </label>
+                <label>{{ 'Channel ratio W/L' | tr }}
+                  <input #wl type="number" required step="any" [min]="ratio.min" [max]="ratio.max"
+                    [value]="ratioInput()" [disabled]="busy()" (input)="ratioInput.set(wl.valueAsNumber)" (invalid)="advanced.open = true">
+                </label>
+              </div>
+            </details>
           </form>
           <p id="nmos-gate-help" class="nmos-hint">{{ 'Enter two to six different gate voltages from 0 to 3 V, separated by commas. Each drain sweep covers 0 to 3 V.' | tr }}</p>
           @if (busy()) { <p role="status">{{ 'Calculating sweep…' | tr }}</p> }

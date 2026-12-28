@@ -1,34 +1,24 @@
 <a class="skip" href="#workspace">{{ 'Skip to workspace' | tr }}</a>
 <aside class="sidebar">
-  <div class="brand">
-    <div class="chip" aria-hidden="true"><span></span></div>
-    <div><div class="brand-name">NanoLab</div><div class="brand-note">{{ 'Microelectronics lab' | tr }}</div></div>
-  </div>
+  <button type="button" class="brand home-brand" [attr.aria-label]="'Home' | tr"
+    [attr.aria-current]="homeOpen() && !notebookOpen() && !characterizationOpen() ? 'page' : null" (click)="goHome()">
+    <span class="chip" aria-hidden="true"><span></span></span>
+    <span><span class="brand-name">NanoLab</span><span class="brand-note">{{ 'Microelectronics lab' | tr }}</span></span>
+  </button>
   <input #sidebarSearch class="experiment-search" type="search" [attr.aria-label]="'Find an experiment' | tr" [placeholder]="'Find an experiment' | tr"
     [value]="experimentQuery()" (input)="experimentQuery.set(sidebarSearch.value)">
   <ng-container [ngTemplateOutlet]="recentList"></ng-container>
   <nav #sidebarCatalog [attr.aria-label]="'Experiments' | tr">
-    @for (group of experimentGroups(); track group.category) {
-      <div class="catalog-group" role="group" [attr.aria-label]="group.category | tr">
-        <p class="nav-label" aria-hidden="true">{{ group.category | tr }}</p>
-        @for (entry of group.entries; track entry.id) {
-          <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && !characterizationOpen() && model().id === entry.id ? 'page' : null"
-            (click)="select(entry.id)">
-            <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
-            <span>{{ entry.title | tr }}</span>
-          </button>
-        }
-      </div>
-    } @empty { <p class="empty-experiments">{{ 'No matching experiments.' | tr }}</p> }
+    <ng-container [ngTemplateOutlet]="experimentCatalog"></ng-container>
   </nav>
 </aside>
 
 @if (i18n.desktop) {
 <header class="mobile-header">
-  <div class="brand">
-    <div class="chip" aria-hidden="true"><span></span></div>
+  <button type="button" class="brand home-brand" [attr.aria-label]="'Home' | tr" (click)="goHome()">
+    <span class="chip" aria-hidden="true"><span></span></span>
     <span class="brand-name">NanoLab</span>
-  </div>
+  </button>
   <div class="mobile-actions">
     <button class="menu-button" type="button" aria-haspopup="dialog" (click)="experimentMenu.showModal()">
       <span class="menu-icon" aria-hidden="true"></span> {{ 'Experiments' | tr }}
@@ -37,39 +27,43 @@
 </header>
 }
 <dialog #experimentMenu class="experiment-menu" aria-labelledby="menu-heading"
-  (click)="$event.target === experimentMenu && experimentMenu.close()">
+  (click)="dismissOnBackdrop($event, experimentMenu)">
   <div class="menu-body">
     <div class="panel-header">
       <h2 id="menu-heading">{{ 'Experiments' | tr }}</h2>
       <button class="quiet-button" type="button" (click)="experimentMenu.close()">{{ 'Close' | tr }}</button>
     </div>
-    <input #menuSearch class="experiment-search" type="search" [attr.aria-label]="'Find an experiment' | tr" [placeholder]="'Find an experiment' | tr"
+    <input #menuSearch class="experiment-search" type="search" autofocus [attr.aria-label]="'Find an experiment' | tr" [placeholder]="'Find an experiment' | tr"
       [value]="experimentQuery()" (input)="experimentQuery.set(menuSearch.value)">
     <ng-container [ngTemplateOutlet]="recentList"></ng-container>
     <nav [attr.aria-label]="'Experiments' | tr">
-      @for (group of experimentGroups(); track group.category) {
-        <div class="catalog-group" role="group" [attr.aria-label]="group.category | tr">
-          <p class="nav-label" aria-hidden="true">{{ group.category | tr }}</p>
-          @for (entry of group.entries; track entry.id) {
-            <button class="experiment" type="button" [attr.aria-current]="!notebookOpen() && !characterizationOpen() && model().id === entry.id ? 'page' : null"
-              (click)="select(entry.id); experimentMenu.close()">
-              <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
-              <span>{{ entry.title | tr }}</span>
-            </button>
-          }
-        </div>
-      } @empty { <p class="empty-experiments">{{ 'No matching experiments.' | tr }}</p> }
+      <ng-container [ngTemplateOutlet]="experimentCatalog"></ng-container>
     </nav>
   </div>
 </dialog>
 
+<ng-template #experimentCatalog>
+  @for (group of experimentGroups(); track group.category) {
+    <details class="catalog-group" [open]="!!experimentQuery().trim() || (!homeOpen() && model().category === group.category)">
+      <summary class="nav-label">{{ group.category | tr }}</summary>
+      @for (entry of group.entries; track entry.id) {
+        <button class="experiment" type="button" [attr.aria-current]="!homeOpen() && !notebookOpen() && !characterizationOpen() && model().id === entry.id ? 'page' : null"
+          (click)="experimentMenu.close(); select(entry.id)">
+          <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
+          <span>{{ entry.title | tr }}</span>
+        </button>
+      }
+    </details>
+  } @empty { <p class="empty-experiments">{{ 'No matching experiments.' | tr }}</p> }
+</ng-template>
+
 <ng-template #recentList>
   @if (recentExperiments().length) {
-    <details class="recent-list" open>
+    <details class="recent-list">
       <summary>{{ 'Recent experiments' | tr }}</summary>
       @for (entry of recentExperiments(); track entry.id) {
-        <button class="recent-experiment quiet-button" type="button" [attr.aria-current]="!notebookOpen() && !characterizationOpen() && entry.id === model().id ? 'page' : null"
-          (click)="select(entry.id); experimentMenu.close()">{{ entry.title | tr }}</button>
+        <button class="recent-experiment quiet-button" type="button" [attr.aria-current]="!homeOpen() && !notebookOpen() && !characterizationOpen() && entry.id === model().id ? 'page' : null"
+          (click)="experimentMenu.close(); select(entry.id)">{{ entry.title | tr }}</button>
       }
     </details>
   }
@@ -78,8 +72,8 @@
 <main id="workspace">
   @if (!i18n.desktop) {
     <nav class="app-tools" aria-label="NanoLab">
-      <button class="menu-button brand-name" type="button" [attr.aria-current]="!notebookOpen() && !characterizationOpen() ? 'page' : null"
-        (click)="goHome()">NanoLab</button>
+      <button class="menu-button" type="button" [attr.aria-current]="homeOpen() && !notebookOpen() && !characterizationOpen() ? 'page' : null"
+        (click)="goHome()">{{ 'Home' | tr }}</button>
       <button class="menu-button" type="button" [attr.aria-current]="notebookOpen() ? 'page' : null"
         (click)="openNotebook()">{{ 'Notebook' | tr }}</button>
       <button class="menu-button mobile-catalog" type="button" aria-haspopup="dialog" (click)="experimentMenu.showModal()">
@@ -100,10 +94,38 @@
     <nano-notebook [hidden]="!notebookOpen()" [pendingSnapshot]="pendingSnapshot()" [restoring]="restoring()"
       (snapshotHandled)="pendingSnapshot.set(null)" (reopen)="restoreExperiment($event)"></nano-notebook>
   }
-  <nano-nmos-characterization [hidden]="notebookOpen()" [open]="characterizationOpen()"
+  @if (homeOpen() && !notebookOpen() && !characterizationOpen()) {
+    <section class="workspace lab-home" aria-labelledby="lab-home-title">
+      <header class="home-intro">
+        <h1 #pageHeading id="lab-home-title" tabindex="-1">{{ 'Explore microelectronics' | tr }}</h1>
+        <p>{{ 'Pick an experiment, change a setting, and see what happens.' | tr }}</p>
+        <div class="home-actions">
+          <button class="csv-button primary-action" type="button" aria-haspopup="dialog"
+            (click)="experimentMenu.showModal()">{{ 'Browse experiments' | tr }}</button>
+          @if (lastExperiment(); as recent) {
+            <button class="csv-button continue-experiment" type="button"
+              (click)="select(recent.id)">{{ 'Continue {experiment}' | tr: { experiment: i18n.t(recent.title) } }}</button>
+          }
+        </div>
+      </header>
+      <section aria-labelledby="starter-experiments">
+        <h2 id="starter-experiments">{{ 'Start with these' | tr }}</h2>
+        <div class="starter-grid">
+          @for (entry of starterExperiments; track entry.id) {
+            <button type="button" class="starter-card" [attr.aria-label]="entry.title | tr" (click)="select(entry.id)">
+              <span class="starter-symbol" aria-hidden="true">{{ entry.symbol }}</span>
+              <strong>{{ entry.title | tr }}</strong>
+              <span class="starter-description">{{ i18n.modelText('overview', entry.id, entry.description) }}</span>
+            </button>
+          }
+        </div>
+      </section>
+    </section>
+  }
+  <nano-nmos-characterization [hidden]="notebookOpen() || (!homeOpen() && !characterizationOpen())" [open]="characterizationOpen()"
     [observation]="guideNotes()['mosfet'] ?? ''" (observationChange)="recordObservation($event, 'mosfet')"
-    (openLab)="openCharacterization()" (leaveLab)="goHome()"></nano-nmos-characterization>
-  @if (!notebookOpen() && !characterizationOpen()) {
+    (openLab)="openCharacterization()" (leaveLab)="goHome(false)"></nano-nmos-characterization>
+  @if (!homeOpen() && !notebookOpen() && !characterizationOpen()) {
   @let selectedView = workbenchView();
   <div class="workspace workbench">
     <header class="workspace-title">
@@ -114,10 +136,11 @@
         } @else if (loading()) {
           <span class="status">{{ 'Calculating' | tr }}</span>
         } @else {
-          <span class="status"><span class="status-dot" aria-hidden="true"></span> {{ 'Java solver connected' | tr }}</span>
+          <span class="sr-only"><span class="status-dot" aria-hidden="true"></span> {{ 'Java solver connected' | tr }}</span>
         }
       </div>
-      <h1>{{ model().title | tr }}</h1>
+      <h1 #pageHeading tabindex="-1">{{ model().title | tr }}</h1>
+      <p class="description">{{ i18n.modelText('overview', model().id, model().description) }}</p>
     </header>
 
     <section class="metric-row" [attr.aria-label]="'Simulation results' | tr" [attr.aria-busy]="loading()">
@@ -140,8 +163,7 @@
             }
           </div>
         </header>
-        <div class="sliders">
-          @for (parameter of model().parameters; track parameter.key) {
+        <ng-template #parameterSlider let-parameter>
             <div class="parameter">
               <div class="parameter-title">
                 <label [for]="parameter.key">{{ parameter.name | tr }}</label>
@@ -165,7 +187,9 @@
                 </div>
               }
             </div>
-          }
+        </ng-template>
+        <div class="sliders primary-parameter">
+          <ng-container [ngTemplateOutlet]="parameterSlider" [ngTemplateOutletContext]="{ $implicit: sweep().parameter }"></ng-container>
         </div>
         <div class="presets" [attr.aria-label]="'Presets' | tr">
           <h3>{{ 'Presets' | tr }}</h3>
@@ -175,6 +199,18 @@
             }
           </div>
         </div>
+        @if (model().parameters.length > 1) {
+          <details class="parameter-options">
+            <summary>{{ 'More parameters' | tr }}</summary>
+            <div class="sliders">
+              @for (parameter of model().parameters; track parameter.key) {
+                @if (parameter.key !== sweep().parameter.key) {
+                  <ng-container [ngTemplateOutlet]="parameterSlider" [ngTemplateOutletContext]="{ $implicit: parameter }"></ng-container>
+                }
+              }
+            </div>
+          </details>
+        }
       </section>
     </ng-template>
 
@@ -257,43 +293,46 @@
           </div>
 
           @if (samples(); as data) {
-            <div class="plot-tools" role="group" [attr.aria-label]="'Plot tools' | tr">
-              <button type="button" class="csv-button" (click)="pinRun()" [disabled]="loading()">
-                {{ pinnedRun() ? 'Replace pinned run' : 'Pin current run' | tr }}
-              </button>
-              @if (pinnedRun()) {
-                <button type="button" class="quiet-button" (click)="clearPinnedRun()">{{ 'Clear pinned run' | tr }}</button>
-              }
-              <button type="button" class="csv-button plot-toggle" [attr.aria-pressed]="measuring()"
-                (click)="measuring.set(!measuring())">{{ 'Plot cursors' | tr }}</button>
-              <button type="button" class="csv-button" (click)="sendToNotebook()" [disabled]="!currentExperiment()">{{ 'Send to Notebook' | tr }}</button>
-              <button class="csv-button" type="button" (click)="download()" [disabled]="loading()">
-                <span class="download-icon" aria-hidden="true"></span> {{ 'Download CSV' | tr }}
-              </button>
-            </div>
-            @if (pinnedRun(); as pinned) {
-              <details class="pinned-settings">
-                <summary>{{ 'Pinned settings' | tr }}</summary>
-                <table [attr.aria-label]="'Pinned and current parameter settings' | tr">
-                  <thead><tr><th scope="col">{{ 'Parameter' | tr }}</th><th scope="col">{{ 'Pinned' | tr }}</th><th scope="col">{{ (i18n.locale() === 'en' ? 'Current' : 'Current settings') | tr }}</th></tr></thead>
-                  <tbody>
-                    @for (parameter of model().parameters; track parameter.key) {
-                      <tr [class.changed]="pinned.values[parameter.key] !== values()[parameter.key]">
-                        <th scope="row">{{ parameter.name | tr }}</th>
-                        <td>{{ parameterText(parameter, pinned.values[parameter.key]) }}</td>
-                        <td>{{ parameterText(parameter, values()[parameter.key]) }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </details>
-            }
-            @for (plot of [view()]; track plot) {
-              <nano-measurement-import [view]="plot" [overlay]="measured()" (overlayChange)="setMeasured($event)"></nano-measurement-import>
-            }
             <lab-chart #experimentChart [view]="view()" [samples]="data" [band]="band()" [marker]="marker()" [measured]="measured()"
               [reference]="reference()" [pinned]="pinnedSamples()" [measuring]="measuring()" [restoredPositions]="restoredPositions()"
               [yRange]="fluxRange()"></lab-chart>
+            <details class="plot-actions">
+              <summary>{{ 'Plot tools' | tr }}</summary>
+              <div class="plot-tools" role="group" [attr.aria-label]="'Plot tools' | tr">
+                <button type="button" class="csv-button plot-toggle" [attr.aria-pressed]="measuring()"
+                  (click)="measuring.set(!measuring())">{{ 'Plot cursors' | tr }}</button>
+                <button type="button" class="csv-button" (click)="pinRun()" [disabled]="loading()">
+                  {{ pinnedRun() ? 'Replace pinned run' : 'Pin current run' | tr }}
+                </button>
+                @if (pinnedRun()) {
+                  <button type="button" class="quiet-button" (click)="clearPinnedRun()">{{ 'Clear pinned run' | tr }}</button>
+                }
+                <button type="button" class="csv-button" (click)="sendToNotebook()" [disabled]="!currentExperiment()">{{ 'Send to Notebook' | tr }}</button>
+                <button class="csv-button" type="button" (click)="download()" [disabled]="loading()">
+                  <span class="download-icon" aria-hidden="true"></span> {{ 'Download CSV' | tr }}
+                </button>
+              </div>
+              @if (pinnedRun(); as pinned) {
+                <details class="pinned-settings">
+                  <summary>{{ 'Pinned settings' | tr }}</summary>
+                  <table [attr.aria-label]="'Pinned and current parameter settings' | tr">
+                    <thead><tr><th scope="col">{{ 'Parameter' | tr }}</th><th scope="col">{{ 'Pinned' | tr }}</th><th scope="col">{{ (i18n.locale() === 'en' ? 'Current' : 'Current settings') | tr }}</th></tr></thead>
+                    <tbody>
+                      @for (parameter of model().parameters; track parameter.key) {
+                        <tr [class.changed]="pinned.values[parameter.key] !== values()[parameter.key]">
+                          <th scope="row">{{ parameter.name | tr }}</th>
+                          <td>{{ parameterText(parameter, pinned.values[parameter.key]) }}</td>
+                          <td>{{ parameterText(parameter, values()[parameter.key]) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </details>
+              }
+              @for (plot of [view()]; track plot) {
+                <nano-measurement-import [view]="plot" [overlay]="measured()" (overlayChange)="setMeasured($event)"></nano-measurement-import>
+              }
+            </details>
             @if (reading(); as result) {
               @if (model().id === 'pn') {
                 @if (selectedView === 'plot') {
@@ -421,7 +460,7 @@
                 </div>
               }
             </div>
-            <details class="panel notes" open>
+            <details class="panel notes">
               <summary>{{ 'Model equations and assumptions' | tr }}</summary>
               <div class="notes-body">
                 <p class="equation">{{ model().equation }}</p>
@@ -438,7 +477,7 @@
       </div>
       @if (compactWorkbench()) {
         <dialog #parameterDrawer class="parameter-drawer" aria-labelledby="parameters"
-          (click)="$event.target === parameterDrawer && closeParameters()">
+          (click)="dismissOnBackdrop($event, parameterDrawer)">
           <ng-container [ngTemplateOutlet]="parameterPanel"></ng-container>
         </dialog>
       } @else {
@@ -446,7 +485,9 @@
       }
     </div>
 
-    <div class="workbench-extras">
+    <details class="panel analysis-tools">
+      <summary>{{ 'Analysis and saved experiments' | tr }}</summary>
+      <div class="workbench-extras">
       <nano-saved-experiments [current]="currentExperiment()" [modelTitle]="i18n.t(model().title)"
         [restoring]="restoring()" (reopen)="restoreExperiment($event)"></nano-saved-experiments>
       @for (entry of [model()]; track entry.id) {
@@ -455,7 +496,8 @@
           <nano-parameter-grid [model]="entry" [values]="values()" (reopen)="openGridCell($event)"></nano-parameter-grid>
         }
       }
-    </div>
+      </div>
+    </details>
   </div>
   }
 </main>

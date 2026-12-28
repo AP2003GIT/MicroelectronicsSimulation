@@ -93,6 +93,20 @@
 .workbench .plot-options { justify-content: flex-start; margin-block: 10px 8px; }
 .workbench .plot-tools { gap: 4px; margin-bottom: 8px; }
 .workbench .plot-tools button { font-size: var(--type-xs); padding-inline: 7px; }
+.workbench .chart-frame { border-color: transparent; }
+.plot-actions, .parameter-options {
+  margin-block-start: 12px;
+  border-block-start: 1px solid var(--border);
+  font-size: var(--type-sm);
+}
+.plot-actions > summary, .parameter-options > summary {
+  padding-block: 9px 3px;
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 620;
+}
+.plot-actions[open] > summary { margin-block-end: 8px; }
+.plot-actions .measurement-import { margin-block-end: 2px; }
 .workbench .workbench-model :is(.circuit-key, .circuit-note, .quantum-key, .quantum-note, .cloud-key, .cloud-note) { font-size: var(--type-xs); }
 .workbench .workbench-split .chart-frame canvas { height: clamp(200px, 20vw, 248px); }
 .workbench .workbench-model .model-surface { height: clamp(225px, 29vw, 362px); }
@@ -100,6 +114,7 @@
 .workbench .workbench-split nano-flat-view canvas { max-height: 290px; object-fit: contain; }
 .workbench .workbench-model .junction-stage { padding-block: 24px; }
 .workbench .workbench-model .junction-wafer { height: 96px; }
+.workbench .workbench-views:not(.workbench-split) .junction-wafer { height: clamp(96px, 15vw, 182px); }
 .workbench .workbench-model .junction-scale { text-align: center; }
 .workbench .workbench-model .junction-scale span:first-child { text-align: start; }
 
@@ -107,6 +122,7 @@
 .workbench .parameters { padding: 12px; }
 .parameter-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .workbench .sliders { gap: 12px; }
+.workbench .primary-parameter { margin-block-start: 9px; }
 .parameter-title > nano-parameter-entry { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .parameter-value { width: 114px; max-width: 100%; min-height: 35px; box-sizing: border-box; padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--shell); color: var(--accent); text-align: end; font: inherit; font-variant-numeric: tabular-nums; }
 .parameter-value[aria-invalid='true'] { border-color: var(--error); }
@@ -124,7 +140,9 @@
 .guide-overview .description { margin-top: 8px; }
 .workbench .notes-body a { margin-inline-start: 12px; }
 .workbench .notes-body { overflow-wrap: anywhere; }
-.workbench-extras { display: grid; margin-block-start: 12px; gap: 8px; }
+.analysis-tools { margin-block-start: 12px; }
+.analysis-tools > summary { padding: 12px 14px; cursor: pointer; font-size: var(--type-sm); font-weight: 650; }
+.workbench-extras { display: grid; padding: 0 10px 10px; gap: 8px; }
 .workbench-extras .experiment-library, .workbench-extras .parameter-sweep { margin: 0; }
 .workbench-extras > nano-parameter-grid { grid-column: 1 / -1; min-width: 0; }
 .grid-controls { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
