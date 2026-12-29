@@ -7,15 +7,15 @@
   align-items: center;
   gap: 16px;
   padding: 14px 16px;
-  background: linear-gradient(112deg, #241d34, var(--surface) 78%);
+  background: linear-gradient(112deg, var(--raised), var(--surface) 78%);
 }
 .nmos-hero.has-preview { grid-template-columns: minmax(0, 1.55fr) minmax(140px, 1fr); }
 .nmos-hero-copy { display: grid; justify-items: start; gap: 7px; }
 .nmos-hero h2 { font-size: var(--type-lg); }
 .nmos-hero p, .nmos-header p, .nmos-hint, .nmos-guide li p, .nmos-model p { color: var(--muted); font-size: var(--type-sm); line-height: 1.5; }
-.nmos-hero .nmos-launch { min-height: 38px; border-color: #786394; background: #302341; }
-.nmos-hero .nmos-launch:hover { background: #493363; }
-.nmos-preview { justify-self: end; width: min(100%, 340px); max-height: 104px; background: var(--plot); border: 1px solid var(--border); border-radius: var(--radius); }
+.nmos-hero .nmos-launch { min-height: 38px; border-color: #786394; background: var(--selected); }
+.nmos-hero .nmos-launch:hover { border-color: var(--focus); }
+.nmos-preview { justify-self: end; width: min(100%, 340px); max-height: 104px; background: #14141d; border: 1px solid var(--border); border-radius: var(--radius); }
 .nmos-lab { padding-block: 16px 28px; }
 .nmos-header { display: grid; justify-items: start; gap: 8px; margin-block-end: 16px; }
 .nmos-header h1 { font-size: clamp(1.6rem, 3vw, 2.3rem); outline: none; }

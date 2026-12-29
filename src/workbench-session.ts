@@ -1,6 +1,7 @@
 import { decodeExperiment } from './experiment-state';
 import { guidedLabs, observationLimit } from './guided-labs';
 import { models, type ModelId } from './models';
+import { readDisplaySettings } from './display-preferences';
 
 export const workbenchViews = [
   { value: 'model', label: 'Model' }, { value: 'plot', label: 'Plot' },
@@ -24,9 +25,11 @@ export function readWorkbench(data: string) {
   const favorites: ModelId[] = [];
   const guideNotes: Partial<Record<ModelId, string>> = {};
   let balance = 50;
+  let display = readDisplaySettings(undefined);
   try {
     const stored = JSON.parse(data);
-    if (stored?.version !== 1) return { recent, favorites, balance, guideNotes };
+    if (stored?.version !== 1) return { recent, favorites, balance, guideNotes, display };
+    display = readDisplaySettings(stored.display);
     if (Number.isFinite(stored.balance)) balance = Math.min(splitMax, Math.max(splitMin, stored.balance));
     for (const id of Array.isArray(stored.favorites) ? stored.favorites : []) {
       const model = models.find(entry => entry.id === id);
@@ -49,5 +52,5 @@ export function readWorkbench(data: string) {
   } catch {
     // An empty or unreadable session starts from the normal defaults.
   }
-  return { recent, favorites, balance, guideNotes };
+  return { recent, favorites, balance, guideNotes, display };
 }

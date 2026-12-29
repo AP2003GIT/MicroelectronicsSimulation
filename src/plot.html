@@ -1,8 +1,34 @@
-@if (showLegend() && (pinned() || measured())) {
-  <div class="run-legend" [attr.aria-label]="'Plot legend' | tr">
-    <span><i class="live-trace" aria-hidden="true"></i> {{ 'Live run' | tr }}</span>
-    @if (pinned()) { <span><i class="pinned-trace" aria-hidden="true"></i> {{ 'Pinned run' | tr }}</span> }
-    @if (measured()) { <span><i class="measured-trace" aria-hidden="true"></i> {{ 'Measured data' | tr }}</span> }
+@if (zoomable() || showLegend() && (pinned() || measured())) {
+  <div class="chart-tools">
+    @if (showLegend() && (zoomable() || pinned() || measured())) {
+      <div class="run-legend" role="group" [attr.aria-label]="'Plot legend' | tr">
+        <button type="button" [attr.aria-pressed]="traceVisible('live')" (click)="toggleTrace('live')">
+          <i class="live-trace" aria-hidden="true"></i>{{ 'Live run' | tr }}
+        </button>
+        @if (pinned()) {
+          <button type="button" [attr.aria-pressed]="traceVisible('pinned')" (click)="toggleTrace('pinned')">
+            <i class="pinned-trace" aria-hidden="true"></i>{{ 'Pinned run' | tr }}
+          </button>
+        }
+        @if (measured()) {
+          <button type="button" [attr.aria-pressed]="traceVisible('measured')" (click)="toggleTrace('measured')">
+            <i class="measured-trace" aria-hidden="true"></i>{{ 'Measured data' | tr }}
+          </button>
+        }
+      </div>
+    }
+    @if (zoomable()) {
+      <div class="chart-zoom" role="group" [attr.aria-label]="'Horizontal zoom' | tr">
+        <button type="button" class="quiet-button" [attr.aria-label]="'Zoom in' | tr" [title]="'Zoom in' | tr"
+          [disabled]="zoomWindow().high - zoomWindow().low <= 1 / 32" (click)="changeZoom(true)">+</button>
+        <button type="button" class="quiet-button" [attr.aria-label]="'Zoom out' | tr" [title]="'Zoom out' | tr" [disabled]="!zoomed()" (click)="changeZoom(false)">−</button>
+        @if (zoomed()) {
+          <button type="button" class="quiet-button" [attr.aria-label]="'Move plot left' | tr" [disabled]="zoomWindow().low <= 0" (click)="pan(-1)">←</button>
+          <button type="button" class="quiet-button" [attr.aria-label]="'Move plot right' | tr" [disabled]="zoomWindow().high >= 1" (click)="pan(1)">→</button>
+        }
+        <button type="button" class="quiet-button reset-zoom" [disabled]="!zoomed()" (click)="resetZoom()">{{ 'Reset zoom' | tr }}</button>
+      </div>
+    }
   </div>
 }
 
@@ -29,7 +55,7 @@
     <p class="cursor-hint">{{ 'Drag A or B on the plot, or use the sliders.' | tr }}</p>
     <div class="cursor-controls">
       @for (point of reading.points; track point.id) {
-        <div class="cursor-control" [style.--cursor-color]="point.color">
+        <div class="cursor-control" [style.--cursor-color]="cursorColor(point.color)">
           <label>
             <span class="cursor-coordinate">
               <strong>{{ 'Cursor' | tr }} {{ point.id }}</strong>

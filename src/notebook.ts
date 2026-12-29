@@ -31,6 +31,11 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 export class Notebook {
   readonly pendingSnapshot = input<PlotSnapshot | null>(null);
   readonly restoring = input(false);
+  readonly docked = input(false);
+  readonly captureAvailable = input(false);
+  readonly capture = output<void>();
+  readonly closeDock = output<void>();
+  readonly openFull = output<void>();
   readonly snapshotHandled = output<void>();
   readonly reopen = output<ExperimentState>();
   private readonly i18n = inject(I18n);
@@ -61,6 +66,11 @@ export class Notebook {
   protected readonly selected = signal<string | undefined>(undefined);
   protected readonly dragPreview = signal<{ id: string; point: Point } | undefined>(undefined);
   protected readonly notice = signal('');
+  protected readonly dockDrafts = signal<Partial<Record<string, string>>>({});
+  protected readonly dockNoteLimit = 800;
+  protected readonly dockItems = computed(() => (this.store.active()?.items ?? [])
+    .filter(item => item.kind === 'text' || item.kind === 'image' && !!item.snapshot).slice(-3));
+  private readonly dockHeading = viewChild<ElementRef<HTMLHeadingElement>>('dockHeading');
   protected readonly exporting = signal(false);
   protected readonly reportOpen = signal(false);
   protected readonly reportSelection = signal<ReadonlySet<string>>(new Set());
@@ -88,6 +98,7 @@ export class Notebook {
   private drag?: { pointer: number; item: PaperItem; origin: Point };
 
   constructor() {
+    afterRenderEffect({ write: () => this.dockHeading()?.nativeElement.focus() });
     afterRenderEffect({
       read: onCleanup => {
         const fit = this.fit()?.nativeElement;
@@ -121,6 +132,28 @@ export class Notebook {
     void this.store.create();
   }
 
+  protected addDockNote(id: string) {
+    if (this.store.busy() || this.store.active()?.id !== id) return;
+    const text = this.dockDrafts()[id]?.trim();
+    if (!text) return;
+    const position = this.nextPosition();
+    const width = Math.min(580, PAPER_WIDTH - position.x - margin);
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const height = Math.max(48, textLines(ctx, text, width - 2 * TEXT_PAD).length * LINE_HEIGHT + 2 * TEXT_PAD);
+    if (position.y + height > PAPER_HEIGHT - margin) {
+      this.notice.set('Make room on this paper or use a new paper.');
+      return;
+    }
+    this.addText(position, text);
+    this.focusItem.set(undefined);
+    this.dockDrafts.update(drafts => ({ ...drafts, [id]: '' }));
+    this.notice.set('Note added to paper.');
+  }
+
+  protected writeDockDraft(id: string, text: string) {
+    this.dockDrafts.update(drafts => ({ ...drafts, [id]: text }));
+  }
+
   protected async addSnapshot(newPaper: boolean) {
     const snapshot = this.pendingSnapshot();
     if (!snapshot || this.store.busy()) return;
@@ -134,7 +167,8 @@ export class Notebook {
     this.store.edit(paper => ({ ...paper, items: [...paper.items, item] }));
     this.selected.set(item.id);
     this.snapshotHandled.emit();
-    await this.store.save();
+    const saved = await this.store.save();
+    if (saved && this.docked()) this.notice.set('Plot and settings added to paper.');
   }
 
   private snapshotSize(snapshot: PlotSnapshot) {

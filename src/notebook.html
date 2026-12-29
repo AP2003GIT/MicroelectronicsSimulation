@@ -1,14 +1,23 @@
-<section class="workspace notebook-workspace" aria-labelledby="notebook-heading" (paste)="paste($event)" (keydown)="shortcut($event)">
+<section class="workspace notebook-workspace" [class.notebook-dock]="docked()" aria-labelledby="notebook-heading"
+  (paste)="docked() ? null : paste($event)" (keydown)="docked() ? null : shortcut($event)">
   <header class="notebook-heading">
-    <h1 id="notebook-heading">{{ 'Notebook' | tr }}</h1>
+    @if (docked()) {
+      <h2 #dockHeading id="notebook-heading" tabindex="-1">{{ 'Notes' | tr }}</h2>
+    } @else {
+      <h1 id="notebook-heading">{{ 'Notebook' | tr }}</h1>
+    }
     <div class="paper-actions">
-      <button type="button" class="csv-button" [disabled]="store.busy() || !reportPapers().length || exporting()"
-        (click)="openReport()">{{ 'Lab report' | tr }}</button>
+      @if (docked()) {
+        <button type="button" class="quiet-button close-notes" (click)="closeDock.emit()">{{ 'Close' | tr }}</button>
+      } @else {
+        <button type="button" class="csv-button" [disabled]="store.busy() || !reportPapers().length || exporting()"
+          (click)="openReport()">{{ 'Lab report' | tr }}</button>
+      }
       <button type="button" class="csv-button new-paper" [disabled]="store.busy()" (click)="newPaper()">{{ 'New paper' | tr }}</button>
     </div>
   </header>
 
-  @if (reportOpen()) {
+  @if (!docked() && reportOpen()) {
     <section class="panel report-picker" aria-labelledby="report-heading">
       <h2 id="report-heading">{{ 'Export lab report' | tr }}</h2>
       <fieldset [disabled]="exporting()">
@@ -41,6 +50,43 @@
     </section>
   }
 
+  @if (docked()) {
+    <section class="panel dock-paper" [attr.aria-busy]="store.busy()">
+      @if (store.active(); as paper) {
+        <label>{{ 'Paper' | tr }}
+          <select #dockPaper [value]="paper.id" [disabled]="store.busy()" (change)="openPaper(dockPaper.value)">
+            @for (entry of reportPapers(); track entry.id) {
+              <option [value]="entry.id" [selected]="entry.id === paper.id">{{ entry.title || ('Untitled paper' | tr) }}</option>
+            }
+          </select>
+        </label>
+        <label>{{ 'New note' | tr }}
+          <textarea #draft rows="5" [maxLength]="dockNoteLimit" [value]="dockDrafts()[paper.id] ?? ''"
+            (input)="writeDockDraft(paper.id, draft.value)"></textarea>
+        </label>
+        <button type="button" class="csv-button add-dock-note" [disabled]="store.busy() || !(dockDrafts()[paper.id] ?? '').trim()"
+          (click)="addDockNote(paper.id)">{{ 'Add note to paper' | tr }}</button>
+      }
+      <button type="button" class="csv-button dock-capture" [disabled]="store.busy() || !captureAvailable()"
+        (click)="capture.emit()">{{ 'Insert plot and settings' | tr }}</button>
+      <button type="button" class="quiet-button open-full-notebook" (click)="openFull.emit()">{{ 'Open Notebook' | tr }}</button>
+      @if (store.error(); as error) { <p role="alert">{{ error | tr }}</p> }
+      @if (notice(); as message) { <p role="status">{{ message | tr }}</p> }
+      @if (store.active()) { <p class="paper-status">{{ paperStatus() | tr }}</p> }
+      @if (dockItems().length) {
+        <ul class="dock-entries" [attr.aria-label]="'Recent paper entries' | tr">
+          @for (item of dockItems(); track item.id) {
+            <li>
+              @if (item.kind === 'text') { <p>{{ item.text }}</p> }
+              @else if (item.kind === 'image' && item.snapshot) {
+                <img [src]="item.source" [alt]="item.snapshot.title">
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  } @else {
   <div class="notebook-shell">
     <aside class="panel papers-panel" [attr.aria-label]="'Your papers' | tr">
       <h2>{{ 'Papers' | tr }}</h2>
@@ -194,4 +240,5 @@
       }
     </div>
   </div>
+  }
 </section>

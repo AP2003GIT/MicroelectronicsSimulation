@@ -4,6 +4,7 @@ import type { MeasuredData } from './measurement-import';
 import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { formatNumber, type ChartView, type Samples } from './models';
 import { intervalReading, sampleAt } from './plot-measurements';
+import { DisplayPreferences } from './display-preferences';
 
 export interface Marker {
   x: number;
@@ -27,9 +28,15 @@ const guides = [
   { id: 'B', fraction: 0.7, color: '#9bc8ff' },
 ] as const;
 type CursorId = typeof guides[number]['id'];
+type TraceId = 'live' | 'pinned' | 'measured';
 const liveColor = '#d4b0ff';
 const pinnedColor = '#8ce2d1';
 const measuredColor = '#ff9aab';
+
+function darken(color: string) {
+  const rgb = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color);
+  return rgb ? '#' + rgb.slice(1).map(channel => Math.round(parseInt(channel, 16) * 0.55).toString(16).padStart(2, '0')).join('') : color;
+}
 
 @Component({
   imports: [TrPipe],
@@ -39,6 +46,7 @@ const measuredColor = '#ff9aab';
 })
 export class LabChart {
   protected readonly i18n = inject(I18n);
+  private readonly display = inject(DisplayPreferences);
   readonly view = input.required<ChartView>();
   readonly samples = input.required<Samples>();
   readonly band = input<Band>();
@@ -50,6 +58,14 @@ export class LabChart {
   readonly liveTint = input(liveColor);
   readonly measurementTint = input(measuredColor);
   readonly showLegend = input(true);
+  readonly zoomable = input(false);
+  private readonly hiddenTraces = signal<{ view: ChartView; keys: TraceId[] } | null>(null);
+  private readonly zoom = signal<{ view: ChartView; low: number; high: number } | null>(null);
+  protected readonly zoomWindow = computed(() => {
+    const state = this.zoom();
+    return state?.view === this.view() ? state : { low: 0, high: 1 };
+  });
+  protected readonly zoomed = computed(() => this.zoomWindow().high - this.zoomWindow().low < 1);
   readonly pointPlot = input(false);
   readonly residualComparison = input(false);
   private readonly measuredCurve = computed<Samples | undefined>(() => {
@@ -75,7 +91,7 @@ export class LabChart {
   readonly restoredPositions = input<CursorPositions | undefined>();
   readonly yRange = input<readonly [number, number]>();
   readonly format = formatNumber;
-  readonly domain = computed<readonly [number, number]>(() => {
+  private readonly fullDomain = computed<readonly [number, number]>(() => {
     const range = this.view().xRange;
     const { x } = this.samples();
     const pinned = this.pinned()?.x;
@@ -85,6 +101,11 @@ export class LabChart {
     const right = Math.max(end, measured?.at(-1) ?? end);
     const padding = Math.max(0.5, Math.abs(left) * 0.01);
     return left === right ? [left - padding, right + padding] : [left, right];
+  });
+  readonly domain = computed<readonly [number, number]>(() => {
+    const [start, end] = this.fullDomain();
+    const { low, high } = this.zoomWindow();
+    return [start + (end - start) * low, start + (end - start) * high];
   });
   private readonly anchors = signal<{ view: ChartView; positions: Record<CursorId, number> } | null>(null);
   readonly measurements = computed(() => {
@@ -152,6 +173,43 @@ export class LabChart {
         if (width > this.left + this.right) this.render(width);
       },
     });
+  }
+
+  protected traceVisible(key: TraceId) {
+    const state = this.hiddenTraces();
+    return state?.view !== this.view() || !state.keys.includes(key);
+  }
+
+  protected toggleTrace(key: TraceId) {
+    const state = this.hiddenTraces();
+    const keys = state?.view === this.view() ? state.keys : [];
+    this.hiddenTraces.set({ view: this.view(), keys: this.traceVisible(key) ? [...keys, key] : keys.filter(id => id !== key) });
+  }
+
+  protected changeZoom(inward: boolean) {
+    const { low, high } = this.zoomWindow();
+    const width = high - low;
+    const next = Math.max(1 / 32, Math.min(1, inward ? width / 2 : width * 2));
+    this.setZoomWindow((low + high - next) / 2, next);
+  }
+
+  protected pan(direction: -1 | 1) {
+    const { low, high } = this.zoomWindow();
+    this.setZoomWindow(low + direction * (high - low) / 2, high - low);
+  }
+
+  protected resetZoom() {
+    this.zoom.set(null);
+  }
+
+  protected cursorColor(color: string) {
+    return this.display.settings().theme === 'light' ? darken(color) : color;
+  }
+
+  private setZoomWindow(start: number, width: number) {
+    const low = Math.max(0, Math.min(1 - width, start));
+    this.zoom.set({ view: this.view(), low, high: low + width });
+    this.release();
   }
 
   inspect(event: PointerEvent) {
@@ -258,7 +316,7 @@ export class LabChart {
     const width = 1000;
     const height = 295;
     const chart = document.createElement('canvas');
-    this.render(width, chart, height, 1);
+    this.render(width, chart, height, 1, true);
     const view = this.view();
     const reads = this.measurements()?.points.map(point => {
       const live = this.i18n.t('Live') + ' ' + this.format(point.live);
@@ -287,9 +345,11 @@ export class LabChart {
     ctx.fillText(this.i18n.t(view.y), 22, 91, width - 44);
     ctx.drawImage(chart, 0, 100);
     ctx.fillText(this.i18n.t(view.x), 22, height + 123, width - 44);
-    ctx.fillStyle = liveColor;
-    ctx.fillText('━ ' + this.i18n.t('Live run'), 350, 91, 255);
-    if (this.pinned()) {
+    if (this.traceVisible('live')) {
+      ctx.fillStyle = liveColor;
+      ctx.fillText('━ ' + this.i18n.t('Live run'), 350, 91, 255);
+    }
+    if (this.pinned() && this.traceVisible('pinned')) {
       ctx.fillStyle = pinnedColor;
       ctx.fillText('┄ ' + this.i18n.t('Pinned run'), 624, 91, 340);
     }
@@ -302,7 +362,8 @@ export class LabChart {
     return output;
   }
 
-  private render(width: number, canvas = this.canvas().nativeElement, height = canvas.clientHeight, dpr = window.devicePixelRatio || 1) {
+  private render(width: number, canvas = this.canvas().nativeElement, height = canvas.clientHeight,
+    dpr = window.devicePixelRatio || 1, snapshot = false) {
     const samples = this.samples();
     const view = this.view();
     const band = this.band();
@@ -312,6 +373,9 @@ export class LabChart {
     const measured = this.measured();
     const measurements = this.measurements();
     const cursor = measurements ? null : this.cursor();
+    const light = !snapshot && this.display.settings().theme === 'light';
+    const color = light ? darken : (value: string) => value;
+    const grid = light ? '#ddd1e7' : '#41314f';
     const yRange = this.yRange() ?? view.yRange;
     const pixelWidth = Math.round(width * dpr);
     const pixelHeight = Math.round(height * dpr);
@@ -339,21 +403,21 @@ export class LabChart {
     const toY = (y: number) => bottom - (bottom - top) * (y - low) / (high - low);
 
     if (band) {
-      ctx.fillStyle = '#302143';
+      ctx.fillStyle = light ? '#f1e9fc' : '#302143';
       const start = Math.max(this.left, toX(band.left));
       const end = Math.min(right, toX(band.right));
       if (end > start) ctx.fillRect(start, top, end - start, bottom - top);
     }
 
-    ctx.font = '12px Inter, "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#d2c2e1';
+    ctx.font = (!snapshot && this.display.settings().largeText ? '14px' : '12px') + ' Inter, "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = light ? '#493660' : '#d2c2e1';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'right';
     const ticks = Math.round((high - low) / yStep);
     for (let i = 0; i <= ticks; i++) {
       const value = low + i * yStep;
       const y = toY(value);
-      this.line(ctx, this.left, y, right, y, Math.abs(value) < yStep / 100 ? '#a282bd' : '#41314f');
+      this.line(ctx, this.left, y, right, y, Math.abs(value) < yStep / 100 ? '#a282bd' : grid);
       ctx.fillText(this.number(value), this.left - 10, y);
     }
 
@@ -362,7 +426,7 @@ export class LabChart {
     for (let i = 0; i <= xTicks; i++) {
       const value = xMin + i * (xMax - xMin) / xTicks;
       const x = toX(value);
-      this.line(ctx, x, top, x, bottom, '#41314f');
+      this.line(ctx, x, top, x, bottom, grid);
       ctx.fillText(this.number(value), x, bottom + 14);
     }
 
@@ -380,24 +444,25 @@ export class LabChart {
     }
     for (const trace of series) {
       if (trace.points) {
-        this.scatter(ctx, trace.samples, toX, toY, trace.color);
+        this.scatter(ctx, trace.samples, toX, toY, color(trace.color));
       } else {
         this.trace(ctx, trace.samples, toX, toY);
-        ctx.strokeStyle = trace.color;
+        ctx.strokeStyle = color(trace.color);
         ctx.lineWidth = 1.9;
         ctx.stroke();
       }
     }
-    const tint = this.liveTint();
-    if (this.pointPlot()) {
+    const tint = color(this.liveTint());
+    const liveVisible = this.traceVisible('live');
+    if (liveVisible && this.pointPlot()) {
       this.scatter(ctx, samples, toX, toY, tint);
-    } else {
+    } else if (liveVisible) {
       this.trace(ctx, samples, toX, toY, view.id === 'charge');
       if (['field', 'density', 'concentration', 'scattering'].includes(view.id)) {
         ctx.lineTo(toX(samples.x[samples.x.length - 1]), toY(0));
         ctx.lineTo(toX(samples.x[0]), toY(0));
         ctx.closePath();
-        ctx.fillStyle = '#463064';
+        ctx.fillStyle = light ? '#e4d4f2' : '#463064';
         ctx.fill();
         this.trace(ctx, samples, toX, toY);
       }
@@ -409,22 +474,22 @@ export class LabChart {
     if (reference) {
       this.trace(ctx, reference, toX, toY);
       ctx.setLineDash([5, 5]);
-      ctx.strokeStyle = '#a991be';
+      ctx.strokeStyle = color('#a991be');
       ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    if (pinned) {
+    if (pinned && this.traceVisible('pinned')) {
       this.trace(ctx, pinned, toX, toY, view.id === 'charge');
       ctx.setLineDash([7, 4]);
-      ctx.strokeStyle = pinnedColor;
+      ctx.strokeStyle = color(pinnedColor);
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    if (measured) this.scatter(ctx, measured, toX, toY, this.measurementTint());
-    if (marker) this.dot(ctx, toX(marker.x), toY(marker.y), '#ffffff');
-    if (cursor && cursor.x >= xMin && cursor.x <= xMax && cursor.y >= low && cursor.y <= high) {
+    if (measured && this.traceVisible('measured')) this.scatter(ctx, measured, toX, toY, color(this.measurementTint()));
+    if (liveVisible && marker) this.dot(ctx, toX(marker.x), toY(marker.y), light ? '#231534' : '#ffffff');
+    if (liveVisible && cursor && cursor.x >= xMin && cursor.x <= xMax && cursor.y >= low && cursor.y <= high) {
       this.line(ctx, toX(cursor.x), top, toX(cursor.x), bottom, '#bba0d2');
       this.dot(ctx, toX(cursor.x), toY(cursor.y), tint);
     }
@@ -435,12 +500,13 @@ export class LabChart {
       for (const point of measurements.points) {
         const x = toX(point.x);
         const labelX = Math.min(right - 8, Math.max(this.left + 8, x));
-        this.line(ctx, x, top, x, bottom, point.color);
-        ctx.fillStyle = point.color;
+        const tint = color(point.color);
+        this.line(ctx, x, top, x, bottom, tint);
+        ctx.fillStyle = tint;
         ctx.fillText(point.id, labelX, top + (close && point.id === 'B' ? 19 : 4));
-        if (point.live !== undefined) this.dot(ctx, x, toY(point.live), point.color);
-        if (point.pinned !== undefined) this.dot(ctx, x, toY(point.pinned), pinnedColor);
-        if (point.observed !== undefined) this.dot(ctx, x, toY(point.observed), this.measurementTint());
+        if (liveVisible && point.live !== undefined) this.dot(ctx, x, toY(point.live), tint);
+        if (this.traceVisible('pinned') && point.pinned !== undefined) this.dot(ctx, x, toY(point.pinned), color(pinnedColor));
+        if (this.traceVisible('measured') && point.observed !== undefined) this.dot(ctx, x, toY(point.observed), color(this.measurementTint()));
       }
     }
     ctx.restore();

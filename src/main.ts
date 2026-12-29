@@ -14,6 +14,8 @@ import { ParameterSweep } from './parameter-sweep';
 import { ParameterGrid } from './parameter-grid';
 import { MeasurementImport, type MeasuredData } from './measurement-import';
 import { metricDefinitions } from './metric-definitions';
+import { DisplayPreferences } from './display-preferences';
+import { SimulationHistory } from './simulation-history';
 import { ModelInspector } from './model-inspector';
 import { NmosCharacterization } from './nmos-characterization';
 import { fetchSimulation } from './simulation-api';
@@ -28,6 +30,12 @@ import { readWorkbench, recentLimit, splitMax, splitMin, workbenchViews, type Re
 
 const superscripts: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
 const searchText = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+const experimentGoals = [
+  { view: 'model', label: 'See a device work', models: ['pn', 'mosfet', 'bjt', 'moscap', 'diffusion', 'well'] },
+  { view: 'plot', label: 'Measure a curve', models: ['mosfet', 'photodiode', 'tunneling', 'rc-filter', 'hall'] },
+  { view: 'guide', label: 'Try a guided lab', models: ['sram', ...Object.keys(guidedLabs)] },
+] as const;
+type ExperimentGoal = typeof experimentGoals[number];
 
 interface PinnedRun {
   values: Readonly<Record<string, number>>;
@@ -42,14 +50,23 @@ interface PinnedRun {
   host: {
     '[class.focus-active]': 'focusView() !== null',
     '(document:keydown.escape)': 'escapeFocus($event)',
+    '(window:pointerup)': 'endSliderDrag($event)',
+    '(window:pointercancel)': 'endSliderDrag($event)',
+    '(window:blur)': 'sliderDrag = undefined',
   },
 })
 class NanoLab {
   readonly i18n = inject(I18n);
+  readonly display = inject(DisplayPreferences);
+  readonly history = new SimulationHistory();
+  protected sliderDrag?: { pointer: number; key: string };
+  readonly goals = experimentGoals;
+  readonly browseGoal = signal<ExperimentGoal | null>(null);
   readonly languages = languages;
   readonly experimentQuery = signal('');
   readonly homeOpen = signal(true);
   readonly notebookOpen = signal(false);
+  readonly notebookDocked = signal(false);
   readonly notebookVisited = signal(false);
   readonly characterizationOpen = signal(false);
   readonly experimentGroups = computed(() => {
@@ -63,6 +80,14 @@ class NanoLab {
       else groups.set(entry.category, [entry]);
     }
     return [...groups].map(([category, entries]) => ({ category, entries }));
+  });
+  readonly goalGroups = computed(() => {
+    const goal = this.browseGoal();
+    const groups = this.experimentGroups();
+    if (!goal) return groups;
+    const ids: readonly string[] = goal.models;
+    return groups.map(({ category, entries }) => ({ category, entries: entries.filter(entry => ids.includes(entry.id)) }))
+      .filter(group => group.entries.length);
   });
   readonly model = signal(models[0]);
   readonly compactWorkbench = signal(false);
@@ -120,6 +145,7 @@ class NanoLab {
   private readonly parameterDrawer = viewChild<ElementRef<HTMLDialogElement>>('parameterDrawer');
   private readonly pageHeading = viewChild<ElementRef<HTMLHeadingElement>>('pageHeading');
   private readonly focusToggle = viewChild<ElementRef<HTMLButtonElement>>('focusToggle');
+  private readonly notesToggle = viewChild<ElementRef<HTMLButtonElement>>('notesToggle');
   private readonly focusPage = signal(false);
   private readonly moveFocusToToggle = signal(false);
   readonly currentExperiment = computed<ExperimentState | null>(() => {
@@ -305,16 +331,17 @@ class NanoLab {
       }
       this.i18n.saveWorkbench(JSON.stringify({
         version: 1, recent, favorites: this.favorites(), guideNotes: this.guideNotes(),
-        balance: resizing ? untracked(this.splitBalance) : this.splitBalance(),
+        balance: resizing ? untracked(this.splitBalance) : this.splitBalance(), display: this.display.settings(),
       }));
     });
     this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.goHome(), data => {
       if (this.sessionReady()) return;
-      const { recent, favorites, balance, guideNotes } = readWorkbench(data);
+      const { recent, favorites, balance, guideNotes, display } = readWorkbench(data);
       this.recent.set(recent);
       this.favorites.set(favorites);
       this.splitBalance.set(balance);
       this.guideNotes.set(guideNotes);
+      this.display.settings.set(display);
       if (recent[0]) {
         this.reading.set(null);
         this.loadWorkbenchModel(models.find(model => model.id === recent[0].modelId)!, recent[0]);
@@ -327,16 +354,24 @@ class NanoLab {
     if (!this.sessionReady()) this.schedule(0);
   }
 
-  select(id: ModelId) {
+  openCatalog(dialog: HTMLDialogElement, goal: ExperimentGoal | null = null) {
+    this.experimentQuery.set('');
+    this.browseGoal.set(goal);
+    dialog.showModal();
+  }
+
+  select(id: ModelId, initialView?: WorkbenchView) {
     this.experimentQuery.set('');
     this.showExperiment();
     if (id === this.model().id) {
+      if (initialView) this.requestedView.set(initialView);
       if (!this.reading() && !!this.error()) this.schedule(0);
       return;
     }
     const next = models.find(model => model.id === id)!;
     this.saved.set(this.model().id, this.values());
     this.loadWorkbenchModel(next, this.recent().find(entry => entry.modelId === id));
+    if (initialView) this.requestedView.set(initialView);
     this.activeLab.set(null);
     this.restoredPositions.set(undefined);
     this.reading.set(null);
@@ -345,6 +380,7 @@ class NanoLab {
   }
 
   private loadWorkbenchModel(next: typeof models[number], recent?: RecentExperiment) {
+    this.sliderDrag = undefined;
     this.model.set(next);
     this.metricDetail.set(null);
     this.requestedView.set(recent ? recent.view : 'model');
@@ -360,6 +396,7 @@ class NanoLab {
     this.pause();
     this.resizePointer.set(null);
     this.focusView.set(null);
+    this.notebookDocked.set(false);
     this.notebookVisited.set(true);
     this.notebookOpen.set(true);
     window.scrollTo(0, 0);
@@ -371,12 +408,23 @@ class NanoLab {
     window.scrollTo(0, 0);
   }
 
+  toggleNotes() {
+    if (this.notebookDocked()) {
+      this.notebookDocked.set(false);
+      this.notesToggle()?.nativeElement.focus();
+      return;
+    }
+    this.notebookVisited.set(true);
+    this.notebookDocked.set(true);
+  }
+
   goHome(focus = true) {
     this.closeParameters();
     this.rememberPlot();
     this.pause();
     this.experimentQuery.set('');
     this.focusView.set(null);
+    this.notebookDocked.set(false);
     this.homeOpen.set(true);
     this.characterizationOpen.set(false);
     this.closeNotebook();
@@ -443,6 +491,7 @@ class NanoLab {
     this.closeParameters();
     this.resizePointer.set(null);
     const initialView = this.workbenchView() === 'plot' ? 'plot' : 'model';
+    this.notebookDocked.set(false);
     this.focusView.set(this.focusView() ? null : initialView);
     this.moveFocusToToggle.set(true);
     window.scrollTo(0, 0);
@@ -456,14 +505,13 @@ class NanoLab {
 
   reset() {
     this.activeLab.set(null);
-    this.values.set(defaults(this.model()));
-    this.selectPlot(this.model().views[0].id);
+    this.applySettings(defaults(this.model()), this.model().views[0].id);
     this.schedule(0);
   }
 
   applyPreset(values: Record<string, number>) {
     this.activeLab.set(null);
-    this.values.set({ ...defaults(this.model()), ...values });
+    this.applySettings({ ...defaults(this.model()), ...values });
     this.schedule(0);
   }
 
@@ -498,14 +546,43 @@ class NanoLab {
 
   adjust(parameter: Parameter, event: Event) {
     const raw = (event.target as HTMLInputElement).valueAsNumber;
+    if (raw === this.values()[parameter.key]) return;
     const ticks = Math.round((raw - parameter.min) / parameter.step);
-    this.setParameter(parameter.key, Math.min(parameter.max, Number((parameter.min + ticks * parameter.step).toFixed(10))));
+    const group = this.sliderDrag?.key === parameter.key ? this.sliderDrag : undefined;
+    this.setParameter(parameter.key, Math.min(parameter.max, Number((parameter.min + ticks * parameter.step).toFixed(10))), group);
   }
 
-  setParameter(key: string, value: number) {
+  startSliderDrag(event: PointerEvent, key: string) {
+    if (event.isPrimary && event.button === 0) this.sliderDrag = { pointer: event.pointerId, key };
+  }
+
+  endSliderDrag(event: PointerEvent) {
+    if (event.pointerId === this.sliderDrag?.pointer) this.sliderDrag = undefined;
+  }
+
+  setParameter(key: string, value: number, group?: object) {
+    if (value === this.values()[key]) return;
     if (key !== this.sweep().parameter.key || this.activeLab()?.fixed) this.activeLab.set(null);
-    this.values.update(current => ({ ...current, [key]: value }));
+    this.applySettings({ ...this.values(), [key]: value }, this.viewId(), group);
     this.schedule(32, true);
+  }
+
+  private applySettings(values: Record<string, number>, plotId = this.viewId(), group?: object) {
+    const before = this.values();
+    if (plotId === this.viewId() && Object.keys(values).every(key => values[key] === before[key])) return;
+    this.history.record(this.model().id, { values: before, plotId: this.viewId() }, group);
+    this.values.set(values);
+    this.selectPlot(plotId);
+  }
+
+  stepHistory(redo: boolean) {
+    const settings = this.history.step(this.model().id, { values: this.values(), plotId: this.viewId() }, redo);
+    if (!settings) return;
+    this.sliderDrag = undefined;
+    this.activeLab.set(null);
+    this.values.set(settings.values);
+    this.selectPlot(settings.plotId);
+    this.schedule(0);
   }
 
   startSplitResize(event: PointerEvent, panes: HTMLElement) {
@@ -553,7 +630,7 @@ class NanoLab {
     this.overlays.set(overlays);
   }
 
-  sendToNotebook(includeModel = false) {
+  sendToNotebook(includeModel = false, useDock = false) {
     const chart = this.chart();
     const state = this.currentExperiment();
     if (!chart || !state) return;
@@ -575,7 +652,7 @@ class NanoLab {
       title, state, kind: model ? 'workbench' : undefined,
       source: snapshot.toDataURL('image/png'), width: snapshot.width, height: snapshot.height,
     });
-    this.openNotebook();
+    if (!useDock) this.openNotebook();
   }
 
   async restoreExperiment(saved: ExperimentState) {
@@ -601,8 +678,7 @@ class NanoLab {
       this.activeLab.set(null);
       if (previous.id !== target.id) this.loadWorkbenchModel(target, this.recent().find(entry => entry.modelId === state.modelId));
       this.requestedView.set(this.splitAvailable() ? 'split' : 'plot');
-      this.selectPlot(state.plotId);
-      this.values.set(state.values);
+      this.applySettings(state.values, state.plotId);
       const pins = new Map(this.pinnedRuns());
       if (baseline && state.baseline) pins.set(state.modelId, { values: state.baseline, result: baseline });
       else pins.delete(state.modelId);
@@ -653,6 +729,7 @@ class NanoLab {
     const startTime = performance.now();
     const duration = 6500;
     const playbackId = ++this.playbackId;
+    const playbackGroup = {};
     let lastRequestTime = -Infinity;
     this.playing.set(true);
 
@@ -665,7 +742,7 @@ class NanoLab {
         : Math.min(end, Number((parameter.min + steps * parameter.step).toFixed(8)));
       if (value !== this.values()[parameter.key] && (now - lastRequestTime >= 40 || progress === 1)) {
         lastRequestTime = now;
-        const ok = await this.simulate({ ...this.values(), [parameter.key]: value }, true);
+        const ok = await this.simulate({ ...this.values(), [parameter.key]: value }, playbackGroup);
         if (playbackId !== this.playbackId) return;
         if (!ok) {
           this.pause();
@@ -680,7 +757,7 @@ class NanoLab {
 
   rewind() {
     const { parameter } = this.sweep();
-    this.values.update(values => ({ ...values, [parameter.key]: parameter.min }));
+    this.applySettings({ ...this.values(), [parameter.key]: parameter.min });
     this.schedule(0);
   }
 
@@ -707,13 +784,13 @@ class NanoLab {
     }, delay);
   }
 
-  private async simulate(values: Record<string, number>, playback = false): Promise<boolean> {
+  private async simulate(values: Record<string, number>, playback?: object): Promise<boolean> {
     const controller = new AbortController();
     this.request = controller;
     try {
       const result = await fetchSimulation(this.model().id, values, controller.signal);
       if (controller.signal.aborted) return false;
-      if (playback) this.values.set(values);
+      if (playback) this.applySettings(values, this.viewId(), playback);
       this.reading.set(result);
       const step = this.activeLab();
       if (step?.comparison && values['time'] === this.sweep().end) {

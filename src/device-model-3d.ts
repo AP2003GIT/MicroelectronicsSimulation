@@ -16,6 +16,7 @@ import { appliedCircuitValues, createAppliedMesh } from './applied-meshes';
 import { createQuantumMesh } from './quantum-meshes';
 import type { Result, Samples } from './models';
 import { ModelInspection } from './model-inspector';
+import { DisplayPreferences } from './display-preferences';
 
 const playbackOnly = new Set<SceneKind>(['mems', 'sram', 'common-source', 'drude', 'strain-bridge']);
 
@@ -101,8 +102,8 @@ export class DeviceModel3d {
   protected pickStart?: { x: number; y: number; id: number; dragged: boolean };
   private readonly camera = new PerspectiveCamera(36, 1, 0.1, 80);
   private readonly grid = new GridHelper(18, 30, 0x593971, 0x30203e);
-  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  readonly motionPlaying = signal(!this.reducedMotion.matches);
+  private readonly display = inject(DisplayPreferences);
+  readonly motionPlaying = signal(!this.display.reducedMotion());
   private renderer?: WebGLRenderer;
   private controls?: OrbitControls;
   private mesh?: { group: Group; update(values: readonly number[], seconds: number): boolean | void; dispose(): void };
@@ -142,6 +143,12 @@ export class DeviceModel3d {
 
   constructor() {
     afterNextRender(() => this.mount());
+    effect(() => {
+      if (this.display.reducedMotion()) {
+        this.motionPlaying.set(false);
+        this.phasePlaying.set(false);
+      }
+    });
     effect(() => {
       const result = this.result();
       const kind = this.kind();
@@ -339,7 +346,7 @@ export class DeviceModel3d {
     const factor = 1 - Math.exp(-elapsed / 45);
     for (let i = 0; i < this.target.length; i++) {
       const distance = this.target[i] - this.displayed[i];
-      if (this.reducedMotion.matches || Math.abs(distance) < 0.001) this.displayed[i] = this.target[i];
+      if (this.display.reducedMotion() || Math.abs(distance) < 0.001) this.displayed[i] = this.target[i];
       else {
         this.displayed[i] += distance * factor;
         moving = true;

@@ -20,7 +20,7 @@
     <span class="brand-name">NanoLab</span>
   </button>
   <div class="mobile-actions">
-    <button class="menu-button" type="button" aria-haspopup="dialog" (click)="experimentMenu.showModal()">
+    <button class="menu-button" type="button" aria-haspopup="dialog" (click)="openCatalog(experimentMenu)">
       <span class="menu-icon" aria-hidden="true"></span> {{ 'Experiments' | tr }}
     </button>
   </div>
@@ -30,25 +30,36 @@
   (click)="dismissOnBackdrop($event, experimentMenu)">
   <div class="menu-body">
     <div class="panel-header">
-      <h2 id="menu-heading">{{ 'Experiments' | tr }}</h2>
+      <h2 id="menu-heading">{{ (browseGoal()?.label ?? 'Experiments') | tr }}</h2>
       <button class="quiet-button" type="button" (click)="experimentMenu.close()">{{ 'Close' | tr }}</button>
     </div>
     <input #menuSearch class="experiment-search" type="search" autofocus [attr.aria-label]="'Find an experiment' | tr" [placeholder]="'Find an experiment' | tr"
       [value]="experimentQuery()" (input)="experimentQuery.set(menuSearch.value)">
-    <ng-container [ngTemplateOutlet]="recentList"></ng-container>
+    @if (browseGoal(); as goal) {
+      <div class="home-actions">
+        <button type="button" class="quiet-button" (click)="browseGoal.set(null)">{{ 'All experiments' | tr }}</button>
+        @if (goal.view === 'guide') {
+          <button type="button" class="csv-button" (click)="experimentMenu.close(); openCharacterization()">
+            {{ 'Open NMOS characterization lab' | tr }}
+          </button>
+        }
+      </div>
+    } @else {
+      <ng-container [ngTemplateOutlet]="recentList"></ng-container>
+    }
     <nav [attr.aria-label]="'Experiments' | tr">
-      <ng-container [ngTemplateOutlet]="experimentCatalog"></ng-container>
+      <ng-container [ngTemplateOutlet]="experimentCatalog" [ngTemplateOutletContext]="{ $implicit: browseGoal() }"></ng-container>
     </nav>
   </div>
 </dialog>
 
-<ng-template #experimentCatalog>
-  @for (group of experimentGroups(); track group.category) {
-    <details class="catalog-group" [open]="!!experimentQuery().trim() || (!homeOpen() && model().category === group.category)">
+<ng-template #experimentCatalog let-goal>
+  @for (group of (goal ? goalGroups() : experimentGroups()); track group.category) {
+    <details class="catalog-group" [open]="!!goal || !!experimentQuery().trim() || (!homeOpen() && model().category === group.category)">
       <summary class="nav-label">{{ group.category | tr }}</summary>
       @for (entry of group.entries; track entry.id) {
         <button class="experiment" type="button" [attr.aria-current]="!homeOpen() && !notebookOpen() && !characterizationOpen() && model().id === entry.id ? 'page' : null"
-          (click)="experimentMenu.close(); select(entry.id)">
+          (click)="experimentMenu.close(); select(entry.id, goal?.view)">
           <span class="experiment-icon" aria-hidden="true">{{ entry.symbol }}</span>
           <span>{{ entry.title | tr }}</span>
         </button>
@@ -69,6 +80,25 @@
   }
 </ng-template>
 
+<dialog #displayDialog class="display-dialog panel" aria-labelledby="display-heading" (click)="dismissOnBackdrop($event, displayDialog)">
+  <div class="display-fields">
+    <header class="panel-header">
+      <h2 id="display-heading">{{ 'Display settings' | tr }}</h2>
+      <button type="button" class="quiet-button" autofocus (click)="displayDialog.close()">{{ 'Close' | tr }}</button>
+    </header>
+    <label>{{ 'Theme' | tr }}
+      <select #theme [value]="display.settings().theme" (change)="display.set('theme', theme.value === 'light' ? 'light' : 'dark')">
+        <option value="dark">{{ 'Dark theme' | tr }}</option>
+        <option value="light">{{ 'Light theme' | tr }}</option>
+      </select>
+    </label>
+    <label><input #largeText type="checkbox" [checked]="display.settings().largeText"
+      (change)="display.set('largeText', largeText.checked)"> {{ 'Larger text' | tr }}</label>
+    <label><input #reduceMotion type="checkbox" [checked]="display.settings().reduceMotion"
+      (change)="display.set('reduceMotion', reduceMotion.checked)"> {{ 'Reduce motion' | tr }}</label>
+  </div>
+</dialog>
+
 <main id="workspace">
   @if (!i18n.desktop) {
     <nav class="app-tools" aria-label="NanoLab">
@@ -76,7 +106,7 @@
         (click)="goHome()">{{ 'Home' | tr }}</button>
       <button class="menu-button" type="button" [attr.aria-current]="notebookOpen() ? 'page' : null"
         (click)="openNotebook()">{{ 'Notebook' | tr }}</button>
-      <button class="menu-button mobile-catalog" type="button" aria-haspopup="dialog" (click)="experimentMenu.showModal()">
+      <button class="menu-button mobile-catalog" type="button" aria-haspopup="dialog" (click)="openCatalog(experimentMenu)">
         <span class="menu-icon" aria-hidden="true"></span> {{ 'Experiments' | tr }}
       </button>
       <label class="language-control">
@@ -90,10 +120,8 @@
     </nav>
   }
   @if (experimentMessage()) { <p class="experiment-message" role="status">{{ experimentMessage() | tr }}</p> }
-  @if (notebookVisited()) {
-    <nano-notebook [hidden]="!notebookOpen()" [pendingSnapshot]="pendingSnapshot()" [restoring]="restoring()"
-      (snapshotHandled)="pendingSnapshot.set(null)" (reopen)="restoreExperiment($event)"></nano-notebook>
-  }
+  <div class="workspace-content" [class.with-notebook]="notebookDocked()">
+  <div class="experiment-content" [hidden]="notebookOpen()">
   @if (homeOpen() && !notebookOpen() && !characterizationOpen()) {
     <section class="workspace lab-home" aria-labelledby="lab-home-title">
       <header class="home-intro">
@@ -101,13 +129,25 @@
         <p>{{ 'Pick an experiment, change a setting, and see what happens.' | tr }}</p>
         <div class="home-actions">
           <button class="csv-button primary-action" type="button" aria-haspopup="dialog"
-            (click)="experimentMenu.showModal()">{{ 'Browse experiments' | tr }}</button>
+            (click)="openCatalog(experimentMenu)">{{ 'Browse experiments' | tr }}</button>
           @if (lastExperiment(); as recent) {
             <button class="csv-button continue-experiment" type="button"
               (click)="select(recent.id)">{{ 'Continue {experiment}' | tr: { experiment: i18n.t(recent.title) } }}</button>
           }
+          <button class="quiet-button display-settings-button" type="button" aria-haspopup="dialog"
+            (click)="displayDialog.showModal()">{{ 'Display settings' | tr }}</button>
         </div>
       </header>
+      <section class="experiment-goals" aria-labelledby="experiment-goals">
+        <h2 id="experiment-goals">{{ 'What would you like to do?' | tr }}</h2>
+        <div class="goal-list">
+          @for (goal of goals; track goal.view) {
+            <button type="button" class="csv-button goal-button" aria-haspopup="dialog" (click)="openCatalog(experimentMenu, goal)">
+              {{ goal.label | tr }}
+            </button>
+          }
+        </div>
+      </section>
       @if (favoriteExperiments().length) {
         <section class="home-favorites" aria-labelledby="favorite-experiments">
           <h2 id="favorite-experiments">{{ 'Favorites' | tr }}</h2>
@@ -215,7 +255,7 @@
               <div class="parameter-input">
                 <input type="range" [id]="parameter.key" [min]="parameter.min" [max]="parameter.max" [step]="sliderStep(parameter, values()[parameter.key])"
                   [value]="values()[parameter.key]" [attr.aria-valuetext]="parameterText(parameter, values()[parameter.key])"
-                  (input)="adjust(parameter, $event)">
+                  (pointerdown)="startSliderDrag($event, parameter.key)" (input)="adjust(parameter, $event)">
                 <div class="range-labels" aria-hidden="true">
                   <span>{{ parameterText(parameter, parameter.min) }}</span><span>{{ parameterText(parameter, parameter.max) }}</span>
                 </div>
@@ -272,6 +312,16 @@
               }
             </div>
             <div class="workbench-actions">
+              <div class="simulation-history" role="group" [attr.aria-label]="'Simulation history' | tr">
+                <button type="button" class="quiet-button undo-simulation" [disabled]="!history.available(model().id, false)"
+                  (click)="stepHistory(false)">{{ 'Undo' | tr }}</button>
+                <button type="button" class="quiet-button redo-simulation" [disabled]="!history.available(model().id, true)"
+                  (click)="stepHistory(true)">{{ 'Redo' | tr }}</button>
+              </div>
+              @if (!focus) {
+                <button #notesToggle type="button" class="csv-button notes-toggle" [attr.aria-expanded]="notebookDocked()" aria-controls="experiment-notebook"
+                  (click)="toggleNotes()">{{ 'Notes' | tr }}</button>
+              }
               @if (selectedView !== 'guide') {
                 <button #focusToggle type="button" class="csv-button focus-toggle" (click)="toggleFocus()">
                   {{ (focus ? 'Exit focus' : 'Focus view') | tr }}
@@ -349,7 +399,7 @@
           @if (samples(); as data) {
             <lab-chart #experimentChart [view]="view()" [samples]="data" [band]="band()" [marker]="marker()" [measured]="measured()"
               [reference]="reference()" [pinned]="pinnedSamples()" [measuring]="measuring()" [restoredPositions]="restoredPositions()"
-              [yRange]="fluxRange()"></lab-chart>
+              [yRange]="fluxRange()" [zoomable]="true"></lab-chart>
             @if (pinnedRun()) {
               <section class="comparison-summary" aria-labelledby="comparison-heading">
                 <h3 id="comparison-heading">{{ 'Compared with pinned run' | tr }}</h3>
@@ -573,4 +623,12 @@
     }
   </div>
   }
+  </div>
+  @if (notebookVisited()) {
+    <nano-notebook id="experiment-notebook" [hidden]="!notebookOpen() && !notebookDocked()" [docked]="notebookDocked()"
+      [captureAvailable]="!!currentExperiment()" [pendingSnapshot]="pendingSnapshot()" [restoring]="restoring()"
+      (capture)="sendToNotebook(false, true)" (closeDock)="toggleNotes()" (openFull)="openNotebook()"
+      (snapshotHandled)="pendingSnapshot.set(null)" (reopen)="restoreExperiment($event)"></nano-notebook>
+  }
+  </div>
 </main>

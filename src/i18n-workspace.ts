@@ -1,5 +1,30 @@
 // Source ¦ Serbian Latin ¦ German ¦ French ¦ Spanish ¦ Russian ¦ Simplified Chinese ¦ Croatian override
 export const workspaceMessages = `
+What would you like to do?¦Šta želiš da radiš?¦Was möchtest du tun?¦Que souhaitez-vous faire ?¦¿Qué quieres hacer?¦Что вы хотите сделать?¦你想做什么？¦Što želiš raditi?
+See a device work¦Pogledaj kako uređaj radi¦Ein Bauelement in Aktion sehen¦Observer un composant en action¦Ver cómo funciona un dispositivo¦Посмотреть, как работает прибор¦观察器件如何工作¦Pogledaj kako uređaj radi
+Measure a curve¦Izmeri krivu¦Eine Kurve vermessen¦Mesurer une courbe¦Medir una curva¦Выполнить измерения на графике¦测量曲线¦Izmjeri krivulju
+Try a guided lab¦Isprobaj vođenu vežbu¦Eine geführte Übung ausprobieren¦Essayer une expérience guidée¦Probar una práctica guiada¦Попробовать упражнение с подсказками¦尝试引导实验¦Isprobaj vođenu vježbu
+All experiments¦Svi eksperimenti¦Alle Experimente¦Toutes les expériences¦Todos los experimentos¦Все эксперименты¦全部实验¦Svi eksperimenti
+Simulation history¦Istorija simulacije¦Simulationsverlauf¦Historique de simulation¦Historial de simulación¦История моделирования¦仿真历史¦Povijest simulacije
+Notes¦Beleške¦Notizen¦Notes¦Notas¦Заметки¦笔记¦Bilješke
+Paper¦Papir¦Blatt¦Page¦Página¦Страница¦纸张¦Papir
+New note¦Nova beleška¦Neue Notiz¦Nouvelle note¦Nueva nota¦Новая заметка¦新建笔记¦Nova bilješka
+Add note to paper¦Dodaj belešku na papir¦Notiz zum Blatt hinzufügen¦Ajouter la note à la page¦Añadir la nota a la página¦Добавить заметку на страницу¦将笔记添加到纸张¦Dodaj bilješku na papir
+Note added to paper.¦Beleška je dodata na papir.¦Notiz zum Blatt hinzugefügt.¦Note ajoutée à la page.¦Nota añadida a la página.¦Заметка добавлена на страницу.¦笔记已添加到纸张。¦Bilješka je dodana na papir.
+Plot and settings added to paper.¦Grafikon i podešavanja su dodati na papir.¦Diagramm und Einstellungen wurden zum Blatt hinzugefügt.¦Graphique et réglages ajoutés à la page.¦Gráfico y ajustes añadidos a la página.¦График и настройки добавлены на страницу.¦图表和设置已添加到纸张。¦Grafikon i postavke dodani su na papir.
+Insert plot and settings¦Umetni grafikon i podešavanja¦Diagramm und Einstellungen einfügen¦Insérer le graphique et les réglages¦Insertar gráfico y ajustes¦Вставить график и настройки¦插入图表和设置¦Umetni grafikon i postavke
+Open Notebook¦Otvori beležnicu¦Notizbuch öffnen¦Ouvrir le carnet¦Abrir cuaderno¦Открыть блокнот¦打开笔记本¦Otvori bilježnicu
+Recent paper entries¦Nedavni unosi na papiru¦Letzte Einträge auf dem Blatt¦Derniers éléments de la page¦Entradas recientes de la página¦Последние записи на странице¦纸张中的最近条目¦Nedavni unosi na papiru
+Horizontal zoom¦Horizontalno uvećanje¦Horizontaler Zoom¦Zoom horizontal¦Zoom horizontal¦Горизонтальный масштаб¦水平缩放¦Vodoravno povećanje
+Reset zoom¦Vrati prikaz grafikona¦Zoom zurücksetzen¦Réinitialiser le zoom¦Restablecer zoom¦Сбросить масштаб¦重置缩放¦Vrati prikaz grafikona
+Move plot left¦Pomeri grafikon ulevo¦Diagramm nach links verschieben¦Déplacer le graphique à gauche¦Mover el gráfico a la izquierda¦Сдвинуть график влево¦向左移动图表¦Pomakni grafikon ulijevo
+Move plot right¦Pomeri grafikon udesno¦Diagramm nach rechts verschieben¦Déplacer le graphique à droite¦Mover el gráfico a la derecha¦Сдвинуть график вправо¦向右移动图表¦Pomakni grafikon udesno
+Display settings¦Podešavanja prikaza¦Anzeigeeinstellungen¦Réglages d’affichage¦Ajustes de pantalla¦Настройки отображения¦显示设置¦Postavke prikaza
+Theme¦Tema¦Design¦Thème¦Tema¦Тема¦主题¦Tema
+Dark theme¦Tamna tema¦Dunkles Design¦Thème sombre¦Tema oscuro¦Тёмная тема¦深色主题¦Tamna tema
+Light theme¦Svetla tema¦Helles Design¦Thème clair¦Tema claro¦Светлая тема¦浅色主题¦Svijetla tema
+Larger text¦Veći tekst¦Größere Schrift¦Texte agrandi¦Texto más grande¦Крупный текст¦大号文字¦Veći tekst
+Reduce motion¦Smanji animacije¦Bewegung reduzieren¦Réduire les animations¦Reducir animaciones¦Уменьшить анимацию¦减少动画¦Smanji animacije
 Favorite¦Omiljeni eksperiment¦Favorit¦Favori¦Favorito¦Избранное¦收藏¦Omiljeni eksperiment
 Favorites¦Omiljeni eksperimenti¦Favoriten¦Favoris¦Favoritos¦Избранные эксперименты¦收藏的实验¦Omiljeni eksperimenti
 Symbol¦Oznaka¦Symbol¦Symbole¦Símbolo¦Обозначение¦符号¦Oznaka

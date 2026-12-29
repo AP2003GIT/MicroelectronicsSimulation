@@ -1,6 +1,5 @@
 .workspace.workbench {
   padding-block: 22px;
-  --workbench-raised: #1e1c2a;
 }
 
 .workbench .workspace-title { gap: 9px; margin-bottom: 18px; }
@@ -88,7 +87,7 @@
 .workbench-switch button:hover { background: var(--surface); color: var(--text); }
 .workbench-switch button[aria-pressed='true'] {
   border-block-end-color: var(--accent);
-  background: var(--workbench-raised);
+  background: var(--raised);
   color: var(--text);
 }
 .workbench-switch button:focus-visible { outline-offset: -3px; }

@@ -8,6 +8,7 @@ import { drawDiffusion, drawQuantum } from './flat-wave';
 import { TrPipe } from './i18n';
 import type { Result } from './models';
 import { ModelInspection } from './model-inspector';
+import { DisplayPreferences } from './display-preferences';
 
 export type FlatKind = Exclude<SceneKind, DeviceKind>;
 
@@ -44,7 +45,7 @@ const movingCircuits = new Set<CircuitKind>([
   `,
   styles: `
     :host { display: block; min-width: 0; }
-    canvas { display: block; width: 100%; height: auto; aspect-ratio: 560 / 230; background: var(--plot); border: 1px solid var(--border); border-radius: var(--radius); }
+    canvas { display: block; width: 100%; height: auto; aspect-ratio: 560 / 230; background: #14141d; border: 1px solid var(--border); border-radius: var(--radius); }
     canvas[data-model="sram"] { cursor: crosshair; }
     .flat-controls { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 8px; }
     .motion-control { margin-top: 4px; }
@@ -64,6 +65,7 @@ export class FlatView {
   protected readonly playing = signal(false);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly inspection = inject(ModelInspection);
+  private readonly display = inject(DisplayPreferences);
   private readonly width = signal(0);
   private elapsed = 0;
   private lastTime = 0;
@@ -96,8 +98,11 @@ export class FlatView {
         this.activeKind = kind;
         this.elapsed = 0;
         this.lastTime = 0;
-        this.playing.set(this.animatedCircuit() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        this.playing.set(this.animatedCircuit() && !this.display.reducedMotion());
       }
+    });
+    effect(() => {
+      if (this.display.reducedMotion()) this.playing.set(false);
     });
     effect(() => {
       this.width();

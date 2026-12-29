@@ -113,7 +113,7 @@
               <p class="nmos-hint">{{ 'Lines show the simulation. Dots show measured data or the synthetic example. Select a gate voltage to inspect its curve.' | tr }}</p>
               <lab-chart [view]="outputView" [samples]="active.curve.samples" [series]="familySeries()"
                 [measured]="active.points" [liveTint]="active.curve.color" [measurementTint]="active.curve.color"
-                [measuring]="cursors()" [restoredPositions]="guidePositions()" [showLegend]="false" [residualComparison]="true"></lab-chart>
+                [measuring]="cursors()" [restoredPositions]="guidePositions()" [showLegend]="false" [residualComparison]="true" [zoomable]="true"></lab-chart>
               <div class="nmos-attachment">
                 <div class="panel-header nmos-plot-heading">
                   <h3>{{ 'Data for Vɢₛ = {voltage} V' | tr: { voltage: format(active.curve.gate) } }}</h3>
@@ -139,7 +139,7 @@
             @if (primaryResidual(); as primary) {
               <p class="nmos-settings">{{ 'Reading residuals at Vɢₛ = {voltage} V' | tr: { voltage: format(primary.curve.gate) } }}</p>
               <lab-chart [view]="residualView" [samples]="primary.residual" [series]="residualSeries()"
-                [liveTint]="primary.curve.color" [pointPlot]="true"></lab-chart>
+                [liveTint]="primary.curve.color" [pointPlot]="true" [showLegend]="false" [zoomable]="true"></lab-chart>
             } @else {
               <p class="nmos-empty">{{ 'Import data within the drain sweep range or load the synthetic example to see residuals.' | tr }}</p>
             }
