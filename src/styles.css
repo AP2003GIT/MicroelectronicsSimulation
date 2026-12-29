@@ -157,6 +157,9 @@ nano-lab { display: grid; min-height: 100dvh; grid-template-columns: 236px minma
 .home-intro p { color: var(--muted); font-size: var(--type-base); line-height: 1.55; }
 .home-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 4px; }
 .home-actions button { padding-inline: 13px; }
+.home-favorites { margin-block-end: 22px; }
+.favorite-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.favorite-experiment span { color: var(--accent); }
 .csv-button.primary-action { color: var(--shell); background: var(--accent); border-color: var(--accent); }
 .csv-button.primary-action:hover:enabled { color: var(--shell); background: #ead2ff; border-color: #ead2ff; }
 .lab-home h2 { font-size: var(--type-lg); margin-block-end: 10px; }
@@ -341,7 +344,7 @@ h1 { font-size: var(--type-hero); line-height: 1.08; letter-spacing: -0.045em; f
 
 @media (max-width: 360px) {
   .metric-row { grid-template-columns: minmax(0, 1fr); }
-  .metric { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .metric { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
   .metric + .metric { border-inline-start: 0; border-block-start: 1px solid var(--border); }
   .metric p { margin-top: 0; text-align: end; }
 }

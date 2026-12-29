@@ -13,6 +13,7 @@ import { ParameterEntry, sliderStep } from './parameter-entry';
 import { ParameterSweep } from './parameter-sweep';
 import { ParameterGrid } from './parameter-grid';
 import { MeasurementImport, type MeasuredData } from './measurement-import';
+import { metricDefinitions } from './metric-definitions';
 import { ModelInspector } from './model-inspector';
 import { NmosCharacterization } from './nmos-characterization';
 import { fetchSimulation } from './simulation-api';
@@ -38,6 +39,10 @@ interface PinnedRun {
   imports: [NgTemplateOutlet, LabChart, DeviceSection, QuantumView, DiffusionView, CircuitView, Notebook, SavedExperiments, ParameterEntry, ParameterSweep, ParameterGrid, MeasurementImport, ModelInspector, NmosCharacterization, TrPipe],
   templateUrl: './lab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[class.focus-active]': 'focusView() !== null',
+    '(document:keydown.escape)': 'escapeFocus($event)',
+  },
 })
 class NanoLab {
   readonly i18n = inject(I18n);
@@ -63,6 +68,9 @@ class NanoLab {
   readonly compactWorkbench = signal(false);
   readonly splitAvailable = signal(false);
   readonly requestedView = signal<WorkbenchView | null>('model');
+  readonly focusView = signal<'model' | 'plot' | null>(null);
+  readonly metricDetail = signal<string | null>(null);
+  readonly metricGlossary = computed(() => metricDefinitions[this.model().id]);
   readonly modelThreeD = signal(false);
   readonly splitBalance = signal(50);
   readonly splitMin = splitMin;
@@ -71,6 +79,9 @@ class NanoLab {
   private readonly resizePointer = signal<number | null>(null);
   private readonly sessionReady = signal(false);
   private readonly recent = signal<RecentExperiment[]>([]);
+  private readonly favorites = signal<ModelId[]>([]);
+  readonly favoriteExperiments = computed(() => this.favorites().map(id => models.find(model => model.id === id)!));
+  readonly isFavorite = computed(() => this.favorites().includes(this.model().id));
   readonly lastExperiment = computed(() => models.find(model => model.id === this.recent()[0]?.modelId));
   readonly starterExperiments = (['pn', 'mosfet', 'well'] as const).map(id => models.find(model => model.id === id)!);
   readonly recentExperiments = computed(() => this.experimentQuery().trim() ? []
@@ -108,7 +119,9 @@ class NanoLab {
   private readonly sidebarCatalog = viewChild<ElementRef<HTMLElement>>('sidebarCatalog');
   private readonly parameterDrawer = viewChild<ElementRef<HTMLDialogElement>>('parameterDrawer');
   private readonly pageHeading = viewChild<ElementRef<HTMLHeadingElement>>('pageHeading');
+  private readonly focusToggle = viewChild<ElementRef<HTMLButtonElement>>('focusToggle');
   private readonly focusPage = signal(false);
+  private readonly moveFocusToToggle = signal(false);
   readonly currentExperiment = computed<ExperimentState | null>(() => {
     if (this.loading() || this.playing() || this.restoring() || !this.reading()) return null;
     const pinned = this.pinnedRun();
@@ -120,6 +133,24 @@ class NanoLab {
   });
   private readonly pinnedRuns = signal<ReadonlyMap<ModelId, PinnedRun>>(new Map());
   readonly pinnedRun = computed(() => this.pinnedRuns().get(this.model().id));
+  readonly metricChanges = computed(() => {
+    const baseline = this.pinnedRun()?.result.metrics;
+    const current = this.reading()?.metrics;
+    if (!baseline || !current) return [];
+    return this.model().metrics.flatMap(metric => {
+      const live = current[metric.key];
+      const pinned = baseline[metric.key];
+      const delta = live - pinned;
+      const tolerance = 8 * Number.EPSILON * Math.max(Math.abs(live), Math.abs(pinned));
+      if (!Number.isFinite(delta) || Math.abs(delta) <= tolerance) return [];
+      return [{
+        name: metric.name,
+        change: Math.abs(delta),
+        increased: delta > 0,
+        unit: metric.unit === '%' || metric.unit === '% of peak' ? 'percentage points' : metric.unit,
+      }];
+    });
+  });
   readonly format = formatNumber;
   readonly referenceCheck = computed(() => {
     const model = this.model();
@@ -253,22 +284,35 @@ class NanoLab {
         this.focusPage.set(false);
       }
     } });
+    afterRenderEffect({ write: () => {
+      const toggle = this.focusToggle()?.nativeElement;
+      if (toggle && this.moveFocusToToggle()) {
+        toggle.focus({ preventScroll: true });
+        this.moveFocusToToggle.set(false);
+      }
+    } });
     effect(() => {
-      if (!this.sessionReady() || this.playing() || this.resizePointer() !== null) return;
+      if (!this.sessionReady()) return;
+      const playing = this.playing();
+      const resizing = this.resizePointer() !== null;
       let recent = untracked(this.recent);
-      if (!this.homeOpen() && !this.notebookOpen() && !this.characterizationOpen()) {
+      if (!playing && !resizing && !this.homeOpen() && !this.notebookOpen() && !this.characterizationOpen()) {
         const modelId = this.model().id;
         const entry: RecentExperiment = { modelId, values: this.values(), plotId: this.viewId(),
           view: this.requestedView(), threeD: this.modelThreeD() };
         recent = [entry, ...recent.filter(item => item.modelId !== modelId)].slice(0, recentLimit);
         this.recent.set(recent);
       }
-      this.i18n.saveWorkbench(JSON.stringify({ version: 1, recent, balance: this.splitBalance(), guideNotes: this.guideNotes() }));
+      this.i18n.saveWorkbench(JSON.stringify({
+        version: 1, recent, favorites: this.favorites(), guideNotes: this.guideNotes(),
+        balance: resizing ? untracked(this.splitBalance) : this.splitBalance(),
+      }));
     });
     this.i18n.connect(workspace => workspace === 'notebook' ? this.openNotebook() : this.goHome(), data => {
       if (this.sessionReady()) return;
-      const { recent, balance, guideNotes } = readWorkbench(data);
+      const { recent, favorites, balance, guideNotes } = readWorkbench(data);
       this.recent.set(recent);
+      this.favorites.set(favorites);
       this.splitBalance.set(balance);
       this.guideNotes.set(guideNotes);
       if (recent[0]) {
@@ -302,6 +346,7 @@ class NanoLab {
 
   private loadWorkbenchModel(next: typeof models[number], recent?: RecentExperiment) {
     this.model.set(next);
+    this.metricDetail.set(null);
     this.requestedView.set(recent ? recent.view : 'model');
     this.modelThreeD.set(recent?.threeD ?? !['pn', 'mosfet', 'moscap'].includes(next.id));
     this.values.set(this.saved.get(next.id) ?? recent?.values ?? defaults(next));
@@ -314,6 +359,7 @@ class NanoLab {
     this.rememberPlot();
     this.pause();
     this.resizePointer.set(null);
+    this.focusView.set(null);
     this.notebookVisited.set(true);
     this.notebookOpen.set(true);
     window.scrollTo(0, 0);
@@ -330,6 +376,7 @@ class NanoLab {
     this.rememberPlot();
     this.pause();
     this.experimentQuery.set('');
+    this.focusView.set(null);
     this.homeOpen.set(true);
     this.characterizationOpen.set(false);
     this.closeNotebook();
@@ -338,6 +385,7 @@ class NanoLab {
   }
 
   private showExperiment() {
+    this.focusView.set(null);
     this.homeOpen.set(false);
     this.characterizationOpen.set(false);
     this.closeNotebook();
@@ -355,6 +403,7 @@ class NanoLab {
     this.closeNotebook();
     this.rememberPlot();
     this.pause();
+    this.focusView.set(null);
     this.characterizationOpen.set(true);
     window.scrollTo(0, 0);
   }
@@ -369,6 +418,40 @@ class NanoLab {
 
   dismissOnBackdrop(event: MouseEvent, dialog: HTMLDialogElement) {
     if (event.target === dialog) dialog.close();
+  }
+
+  toggleFavorite() {
+    const id = this.model().id;
+    this.favorites.update(ids => ids.includes(id) ? ids.filter(favorite => favorite !== id) : [...ids, id]);
+  }
+
+  toggleMetricDetail(key: string) {
+    this.metricDetail.update(open => open === key ? null : key);
+  }
+
+  changeWorkbenchView(view: WorkbenchView) {
+    if (this.focusView() && (view === 'model' || view === 'plot')) {
+      this.focusView.set(view);
+      window.scrollTo(0, 0);
+      return;
+    }
+    this.focusView.set(null);
+    this.requestedView.set(view);
+  }
+
+  toggleFocus() {
+    this.closeParameters();
+    this.resizePointer.set(null);
+    const initialView = this.workbenchView() === 'plot' ? 'plot' : 'model';
+    this.focusView.set(this.focusView() ? null : initialView);
+    this.moveFocusToToggle.set(true);
+    window.scrollTo(0, 0);
+  }
+
+  escapeFocus(event: Event) {
+    if (!this.focusView() || event.defaultPrevented) return;
+    event.preventDefault();
+    this.toggleFocus();
   }
 
   reset() {

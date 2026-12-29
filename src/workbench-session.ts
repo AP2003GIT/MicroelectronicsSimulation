@@ -1,6 +1,6 @@
 import { decodeExperiment } from './experiment-state';
 import { guidedLabs, observationLimit } from './guided-labs';
-import type { ModelId } from './models';
+import { models, type ModelId } from './models';
 
 export const workbenchViews = [
   { value: 'model', label: 'Model' }, { value: 'plot', label: 'Plot' },
@@ -21,12 +21,17 @@ export interface RecentExperiment {
 
 export function readWorkbench(data: string) {
   const recent: RecentExperiment[] = [];
+  const favorites: ModelId[] = [];
   const guideNotes: Partial<Record<ModelId, string>> = {};
   let balance = 50;
   try {
     const stored = JSON.parse(data);
-    if (stored?.version !== 1) return { recent, balance, guideNotes };
+    if (stored?.version !== 1) return { recent, favorites, balance, guideNotes };
     if (Number.isFinite(stored.balance)) balance = Math.min(splitMax, Math.max(splitMin, stored.balance));
+    for (const id of Array.isArray(stored.favorites) ? stored.favorites : []) {
+      const model = models.find(entry => entry.id === id);
+      if (model && !favorites.includes(model.id)) favorites.push(model.id);
+    }
     for (const key of [...Object.keys(guidedLabs), 'mosfet'] as ModelId[]) {
       const note = stored.guideNotes?.[key];
       if (typeof note === 'string') guideNotes[key] = note.slice(0, observationLimit);
@@ -44,5 +49,5 @@ export function readWorkbench(data: string) {
   } catch {
     // An empty or unreadable session starts from the normal defaults.
   }
-  return { recent, balance, guideNotes };
+  return { recent, favorites, balance, guideNotes };
 }

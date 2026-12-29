@@ -108,6 +108,18 @@
           }
         </div>
       </header>
+      @if (favoriteExperiments().length) {
+        <section class="home-favorites" aria-labelledby="favorite-experiments">
+          <h2 id="favorite-experiments">{{ 'Favorites' | tr }}</h2>
+          <div class="favorite-list">
+            @for (entry of favoriteExperiments(); track entry.id) {
+              <button type="button" class="csv-button favorite-experiment" (click)="select(entry.id)">
+                <span aria-hidden="true">{{ entry.symbol }}</span>{{ entry.title | tr }}
+              </button>
+            }
+          </div>
+        </section>
+      }
       <section aria-labelledby="starter-experiments">
         <h2 id="starter-experiments">{{ 'Start with these' | tr }}</h2>
         <div class="starter-grid">
@@ -126,8 +138,9 @@
     [observation]="guideNotes()['mosfet'] ?? ''" (observationChange)="recordObservation($event, 'mosfet')"
     (openLab)="openCharacterization()" (leaveLab)="goHome(false)"></nano-nmos-characterization>
   @if (!homeOpen() && !notebookOpen() && !characterizationOpen()) {
-  @let selectedView = workbenchView();
-  <div class="workspace workbench">
+  @let focus = focusView();
+  @let selectedView = focus ?? workbenchView();
+  <div class="workspace workbench" [class.is-focused]="!!focus">
     <header class="workspace-title">
       <div class="experiment-meta">
         <p class="eyebrow">{{ model().category | tr }}</p>
@@ -139,44 +152,73 @@
           <span class="sr-only"><span class="status-dot" aria-hidden="true"></span> {{ 'Java solver connected' | tr }}</span>
         }
       </div>
-      <h1 #pageHeading tabindex="-1">{{ model().title | tr }}</h1>
-      <p class="description">{{ i18n.modelText('overview', model().id, model().description) }}</p>
+      <div class="experiment-title-row">
+        <h1 #pageHeading tabindex="-1">{{ model().title | tr }}</h1>
+        @if (!focus) {
+          <button type="button" class="csv-button favorite-toggle" [attr.aria-pressed]="isFavorite()" (click)="toggleFavorite()">
+            <span aria-hidden="true">{{ isFavorite() ? '★' : '☆' }}</span>{{ 'Favorite' | tr }}
+          </button>
+        }
+      </div>
+      @if (!focus) {
+        <p class="description">{{ i18n.modelText('overview', model().id, model().description) }}</p>
+      }
     </header>
 
-    <section class="metric-row" [attr.aria-label]="'Simulation results' | tr" [attr.aria-busy]="loading()">
-      @for (metric of model().metrics; track metric.key) {
-        <article class="metric panel">
-          <h2>{{ metric.name | tr }}</h2>
-          <p>{{ format(reading()?.metrics?.[metric.key]) }} <span>{{ metric.unit }}</span></p>
-        </article>
-      }
-    </section>
+    @if (!focus) {
+      <section class="metric-row" [attr.aria-label]="'Simulation results' | tr" [attr.aria-busy]="loading()">
+        @for (metric of model().metrics; track metric.key) {
+          @let definition = metricGlossary()[metric.key];
+          @let open = metricDetail() === metric.key;
+          <article class="metric panel">
+            <h2>
+              <button type="button" class="metric-help" [attr.aria-expanded]="open"
+                [attr.aria-controls]="'metric-definition-' + metric.key" (click)="toggleMetricDetail(metric.key)">
+                {{ metric.name | tr }} <span aria-hidden="true">?</span>
+              </button>
+            </h2>
+            <p class="metric-reading">{{ format(reading()?.metrics?.[metric.key]) }} <span>{{ metric.unit }}</span></p>
+            <div class="metric-definition" [id]="'metric-definition-' + metric.key" [hidden]="!open">
+              <p>{{ definition[1] | tr }}</p>
+              <dl>
+                <div><dt>{{ 'Symbol' | tr }}</dt><dd>{{ definition[0] }}</dd></div>
+                <div><dt>{{ 'Unit' | tr }}</dt><dd>{{ (metric.unit || 'Dimensionless') | tr }}</dd></div>
+              </dl>
+            </div>
+          </article>
+        }
+      </section>
+    }
 
     <ng-template #parameterPanel>
-      <section class="parameters panel" aria-labelledby="parameters">
-        <header class="panel-header">
-          <h2 id="parameters">{{ 'Parameters' | tr }}</h2>
-          <div class="parameter-actions">
-            <button type="button" class="quiet-button" (click)="reset()"><span aria-hidden="true">↺</span> {{ 'Reset' | tr }}</button>
-            @if (compactWorkbench()) {
-              <button type="button" class="csv-button" autofocus (click)="closeParameters()">{{ 'Close' | tr }}</button>
-            }
-          </div>
-        </header>
+      <section class="parameters panel" [attr.aria-labelledby]="focus ? sweep().parameter.key + '-label' : 'parameters'">
+        @if (!focus) {
+          <header class="panel-header">
+            <h2 id="parameters">{{ 'Parameters' | tr }}</h2>
+            <div class="parameter-actions">
+              <button type="button" class="quiet-button" (click)="reset()"><span aria-hidden="true">↺</span> {{ 'Reset' | tr }}</button>
+              @if (compactWorkbench()) {
+                <button type="button" class="csv-button" autofocus (click)="closeParameters()">{{ 'Close' | tr }}</button>
+              }
+            </div>
+          </header>
+        }
         <ng-template #parameterSlider let-parameter>
             <div class="parameter">
               <div class="parameter-title">
-                <label [for]="parameter.key">{{ parameter.name | tr }}</label>
+                <label [id]="parameter.key + '-label'" [for]="parameter.key">{{ parameter.name | tr }}</label>
                 <nano-parameter-entry [parameter]="parameter" [value]="values()[parameter.key]"
                   [label]="parameterText(parameter, values()[parameter.key])"
                   [minimum]="parameterText(parameter, parameter.min)" [maximum]="parameterText(parameter, parameter.max)"
                   (valueChange)="setParameter(parameter.key, $event)"></nano-parameter-entry>
               </div>
-              <input type="range" [id]="parameter.key" [min]="parameter.min" [max]="parameter.max" [step]="sliderStep(parameter, values()[parameter.key])"
-                [value]="values()[parameter.key]" [attr.aria-valuetext]="parameterText(parameter, values()[parameter.key])"
-                (input)="adjust(parameter, $event)">
-              <div class="range-labels" aria-hidden="true">
-                <span>{{ parameterText(parameter, parameter.min) }}</span><span>{{ parameterText(parameter, parameter.max) }}</span>
+              <div class="parameter-input">
+                <input type="range" [id]="parameter.key" [min]="parameter.min" [max]="parameter.max" [step]="sliderStep(parameter, values()[parameter.key])"
+                  [value]="values()[parameter.key]" [attr.aria-valuetext]="parameterText(parameter, values()[parameter.key])"
+                  (input)="adjust(parameter, $event)">
+                <div class="range-labels" aria-hidden="true">
+                  <span>{{ parameterText(parameter, parameter.min) }}</span><span>{{ parameterText(parameter, parameter.max) }}</span>
+                </div>
               </div>
               @if (parameter.key === sweep().parameter.key) {
                 <div class="playback-actions" role="group" [attr.aria-label]="model().playback.label | tr">
@@ -191,15 +233,17 @@
         <div class="sliders primary-parameter">
           <ng-container [ngTemplateOutlet]="parameterSlider" [ngTemplateOutletContext]="{ $implicit: sweep().parameter }"></ng-container>
         </div>
-        <div class="presets" [attr.aria-label]="'Presets' | tr">
-          <h3>{{ 'Presets' | tr }}</h3>
-          <div class="preset-list">
-            @for (preset of model().presets; track preset.label) {
-              <button class="preset" type="button" (click)="applyPreset(preset.values)">{{ preset.label | tr }}</button>
-            }
+        @if (!focus) {
+          <div class="presets" [attr.aria-label]="'Presets' | tr">
+            <h3>{{ 'Presets' | tr }}</h3>
+            <div class="preset-list">
+              @for (preset of model().presets; track preset.label) {
+                <button class="preset" type="button" (click)="applyPreset(preset.values)">{{ preset.label | tr }}</button>
+              }
+            </div>
           </div>
-        </div>
-        @if (model().parameters.length > 1) {
+        }
+        @if (!focus && model().parameters.length > 1) {
           <details class="parameter-options">
             <summary>{{ 'More parameters' | tr }}</summary>
             <div class="sliders">
@@ -217,24 +261,34 @@
     <div class="workbench-bench">
       <div class="workbench-views" #panes [class.workbench-split]="selectedView === 'split'"
         [style.--model-track]="splitBalance() + 'fr'" [style.--plot-track]="(100 - splitBalance()) + 'fr'">
-        <div class="workbench-toolbar">
-          <div class="workbench-switch" role="group" [attr.aria-label]="'Simulation view' | tr">
-            @for (mode of workbenchViews; track mode.value) {
-              @if (mode.value !== 'split' || splitAvailable()) {
-                <button type="button" [attr.aria-pressed]="selectedView === mode.value"
-                  (click)="requestedView.set(mode.value)">{{ mode.label | tr }}</button>
+        <div class="workbench-topbar" [class.focus-controls]="!!focus">
+          <div class="workbench-toolbar">
+            <div class="workbench-switch" role="group" [attr.aria-label]="'Simulation view' | tr">
+              @for (mode of workbenchViews; track mode.value) {
+                @if (focus ? mode.value === 'model' || mode.value === 'plot' : mode.value !== 'split' || splitAvailable()) {
+                  <button type="button" [attr.aria-pressed]="selectedView === mode.value"
+                    (click)="changeWorkbenchView(mode.value)">{{ mode.label | tr }}</button>
+                }
               }
-            }
+            </div>
+            <div class="workbench-actions">
+              @if (selectedView !== 'guide') {
+                <button #focusToggle type="button" class="csv-button focus-toggle" (click)="toggleFocus()">
+                  {{ (focus ? 'Exit focus' : 'Focus view') | tr }}
+                </button>
+              }
+              @if (!focus && (selectedView === 'model' || selectedView === 'split')) {
+                <button type="button" class="quiet-button capture-workbench" [disabled]="!currentExperiment()"
+                  (click)="sendToNotebook(true)">{{ 'Capture workbench' | tr }}</button>
+              }
+              @if (!focus && compactWorkbench()) {
+                <button type="button" class="csv-button" aria-haspopup="dialog" (click)="openParameters()">{{ 'Parameters' | tr }}</button>
+              }
+            </div>
           </div>
-          <div class="workbench-actions">
-            @if (selectedView === 'model' || selectedView === 'split') {
-              <button type="button" class="quiet-button capture-workbench" [disabled]="!currentExperiment()"
-                (click)="sendToNotebook(true)">{{ 'Capture workbench' | tr }}</button>
-            }
-            @if (compactWorkbench()) {
-              <button type="button" class="csv-button" aria-haspopup="dialog" (click)="openParameters()">{{ 'Parameters' | tr }}</button>
-            }
-          </div>
+          @if (focus) {
+            <ng-container [ngTemplateOutlet]="parameterPanel"></ng-container>
+          }
         </div>
         @if (activeLab(); as lab) {
           @if (selectedView !== 'guide') {
@@ -247,7 +301,7 @@
                     {{ (playing() ? 'Pause' : 'Play') | tr }}
                   </button>
                 }
-                <button type="button" class="quiet-button" (click)="requestedView.set('guide')">{{ 'Back to guide' | tr }}</button>
+                <button type="button" class="quiet-button" (click)="changeWorkbenchView('guide')">{{ 'Back to guide' | tr }}</button>
               </div>
             </section>
           }
@@ -296,6 +350,23 @@
             <lab-chart #experimentChart [view]="view()" [samples]="data" [band]="band()" [marker]="marker()" [measured]="measured()"
               [reference]="reference()" [pinned]="pinnedSamples()" [measuring]="measuring()" [restoredPositions]="restoredPositions()"
               [yRange]="fluxRange()"></lab-chart>
+            @if (pinnedRun()) {
+              <section class="comparison-summary" aria-labelledby="comparison-heading">
+                <h3 id="comparison-heading">{{ 'Compared with pinned run' | tr }}</h3>
+                @if (metricChanges().length) {
+                  <ul>
+                    @for (change of metricChanges(); track change.name) {
+                      <li>{{ (change.increased ? '{name} increased by {amount}.' : '{name} decreased by {amount}.') | tr: {
+                        name: i18n.t(change.name),
+                        amount: format(change.change) + (change.unit ? ' ' + i18n.t(change.unit) : '')
+                      } }}</li>
+                    }
+                  </ul>
+                } @else {
+                  <p>{{ 'The displayed readings match the pinned run.' | tr }}</p>
+                }
+              </section>
+            }
             <details class="plot-actions">
               <summary>{{ 'Plot tools' | tr }}</summary>
               <div class="plot-tools" role="group" [attr.aria-label]="'Plot tools' | tr">
@@ -475,29 +546,31 @@
           </section>
         }
       </div>
-      @if (compactWorkbench()) {
+      @if (!focus && compactWorkbench()) {
         <dialog #parameterDrawer class="parameter-drawer" aria-labelledby="parameters"
           (click)="dismissOnBackdrop($event, parameterDrawer)">
           <ng-container [ngTemplateOutlet]="parameterPanel"></ng-container>
         </dialog>
-      } @else {
+      } @else if (!focus) {
         <ng-container [ngTemplateOutlet]="parameterPanel"></ng-container>
       }
     </div>
 
-    <details class="panel analysis-tools">
-      <summary>{{ 'Analysis and saved experiments' | tr }}</summary>
-      <div class="workbench-extras">
-      <nano-saved-experiments [current]="currentExperiment()" [modelTitle]="i18n.t(model().title)"
-        [restoring]="restoring()" (reopen)="restoreExperiment($event)"></nano-saved-experiments>
-      @for (entry of [model()]; track entry.id) {
-        <nano-parameter-sweep [model]="entry" [values]="values()"></nano-parameter-sweep>
-        @if (entry.parameters.length >= 2) {
-          <nano-parameter-grid [model]="entry" [values]="values()" (reopen)="openGridCell($event)"></nano-parameter-grid>
-        }
-      }
-      </div>
-    </details>
+    @if (!focus) {
+      <details class="panel analysis-tools">
+        <summary>{{ 'Analysis and saved experiments' | tr }}</summary>
+        <div class="workbench-extras">
+          <nano-saved-experiments [current]="currentExperiment()" [modelTitle]="i18n.t(model().title)"
+            [restoring]="restoring()" (reopen)="restoreExperiment($event)"></nano-saved-experiments>
+          @for (entry of [model()]; track entry.id) {
+            <nano-parameter-sweep [model]="entry" [values]="values()"></nano-parameter-sweep>
+            @if (entry.parameters.length >= 2) {
+              <nano-parameter-grid [model]="entry" [values]="values()" (reopen)="openGridCell($event)"></nano-parameter-grid>
+            }
+          }
+        </div>
+      </details>
+    }
   </div>
   }
 </main>

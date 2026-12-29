@@ -4,13 +4,46 @@
 }
 
 .workbench .workspace-title { gap: 9px; margin-bottom: 18px; }
+.experiment-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.favorite-toggle { min-height: 36px; }
+.favorite-toggle span { color: var(--accent); font-size: var(--type-base); }
+.favorite-toggle[aria-pressed='true'] { background: var(--selected); border-color: #786394; }
 .workbench .experiment-meta { justify-content: space-between; }
 .workbench .status { font-size: var(--type-xs); color: var(--muted); }
 .workbench .status-error { color: var(--error); }
 .workbench h1 { font-size: clamp(1.45rem, 2.4vw, 2rem); text-wrap: wrap; }
 .workbench .metric-row { margin-bottom: 14px; }
 .workbench .metric h2 { text-wrap: wrap; }
-.workbench .metric p { font-size: clamp(1.125rem, 2vw, 1.375rem); }
+.workbench .metric-reading { font-size: clamp(1.125rem, 2vw, 1.375rem); }
+.metric-help {
+  padding: 0;
+  min-height: 26px;
+  text-align: start;
+  color: inherit;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.metric-help:is(:hover, [aria-expanded='true']) { color: var(--text); }
+.metric-help span {
+  display: inline-grid;
+  width: 15px;
+  height: 15px;
+  margin-inline-start: 3px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--accent);
+  font-size: 10px;
+}
+.metric-definition { flex-basis: 100%; border-block-start: 1px solid var(--border); margin-block-start: 8px; padding-block-start: 7px; }
+.workbench .metric-definition p { margin: 0; color: var(--muted); font-weight: 400; font-size: var(--type-sm); line-height: 1.45; letter-spacing: normal; }
+.metric-definition dl { display: flex; flex-wrap: wrap; gap: 7px 16px; margin: 7px 0 0; font-size: var(--type-xs); }
+.metric-definition dt, .metric-definition dd { margin: 0; }
+.metric-definition dt { color: var(--muted); }
+.metric-definition dd { color: var(--text); font-weight: 600; }
 
 .workbench-bench {
   display: grid;
@@ -25,8 +58,8 @@
 .split-divider::after { content: ''; position: absolute; inset: 0 4px; border-radius: 4px; background: var(--border); }
 .split-divider:is(:hover, :focus-visible)::after { background: var(--focus); }
 .split-divider:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: 4px; }
+.workbench-topbar { grid-column: 1 / -1; min-width: 0; }
 .workbench-toolbar {
-  grid-column: 1 / -1;
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
@@ -94,6 +127,17 @@
 .workbench .plot-tools { gap: 4px; margin-bottom: 8px; }
 .workbench .plot-tools button { font-size: var(--type-xs); padding-inline: 7px; }
 .workbench .chart-frame { border-color: transparent; }
+.comparison-summary {
+  margin-block-start: 9px;
+  padding: 9px 11px;
+  border-inline-start: 2px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--plot);
+  color: var(--muted);
+  font-size: var(--type-sm);
+}
+.comparison-summary h3 { margin-block-end: 4px; color: var(--text); font-size: var(--type-sm); }
+.comparison-summary ul { display: grid; gap: 3px; margin: 0; padding-inline-start: 17px; }
 .plot-actions, .parameter-options {
   margin-block-start: 12px;
   border-block-start: 1px solid var(--border);
@@ -117,6 +161,39 @@
 .workbench .workbench-views:not(.workbench-split) .junction-wafer { height: clamp(96px, 15vw, 182px); }
 .workbench .workbench-model .junction-scale { text-align: center; }
 .workbench .workbench-model .junction-scale span:first-child { text-align: start; }
+
+nano-lab.focus-active { display: block; }
+.focus-active :is(.sidebar, .app-tools, .mobile-header) { display: none; }
+.workspace.workbench.is-focused { max-width: none; padding-block-start: 12px; }
+.is-focused .workspace-title { margin-block-end: 9px; }
+.is-focused .workbench-bench { grid-template-columns: minmax(0, 1fr); }
+.focus-controls { position: sticky; top: 0; z-index: 4; padding-block-end: 5px; background: var(--shell); }
+.focus-controls .workbench-toolbar { position: static; margin-block-end: 5px; }
+.is-focused .focus-controls .parameters { padding-block: 5px 9px; }
+.focus-controls .parameters .primary-parameter { padding: 0; margin: 0; }
+.focus-controls .parameter {
+  display: grid;
+  grid-template-columns: minmax(165px, 245px) minmax(0, 1fr) auto;
+  gap: 3px 14px;
+  align-items: center;
+}
+.focus-controls .playback-actions { margin: 0; }
+.focus-toggle { min-height: 36px; }
+.is-focused .plot { --chart-height: clamp(255px, 57dvh, 690px); }
+.is-focused .workbench-model .model-surface { height: clamp(250px, 62dvh, 730px); }
+.is-focused .workbench-model nano-flat-view canvas { max-height: 62dvh; object-fit: contain; }
+.is-focused .workbench-model .device-stage:not(.section-placeholder) {
+  display: grid;
+  align-content: center;
+  min-height: clamp(170px, 43dvh, 390px);
+}
+.is-focused .workbench-model .mos-silicon { height: clamp(86px, 18dvh, 180px); }
+
+@media (max-width: 660px) {
+  .focus-controls .parameter { grid-template-columns: minmax(0, 1fr) auto; gap: 0 9px; }
+  .focus-controls .parameter-title { grid-column: 1 / -1; }
+  .focus-controls .play-button { inline-size: auto; min-inline-size: 46px; }
+}
 
 .workbench-bench > .parameters { position: sticky; top: 12px; }
 .workbench .parameters { padding: 12px; }
